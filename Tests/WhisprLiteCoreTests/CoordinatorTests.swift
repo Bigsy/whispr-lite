@@ -165,6 +165,33 @@ import AVFoundation
         let failure = try #require(records.first { $0.kind == .failure })
         #expect(failure.code == .cleanup && failure.cleanupFailure == .length)
     }
+    @Test func loopingCleanupInsertsTheRawTranscriptOnceAndLabelsIt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let logger = DiagnosticLogger(directory: directory.appendingPathComponent("logs")); logger.setEnabled(true)
+        var config = FakeASRConfiguration(); config.text = "Synthetic where is."
+        let backend = FakeASRBackend(config); try await backend.prepare()
+        let capture = EarlyCapture(), insertion = FakeInsertion(), cleanup = LoopingCleanup()
+        let coordinator = DictationCoordinator(capture: capture, insertion: insertion, media: FakeMedia(),
+            pipeline: .init(backend: backend, cleanup: cleanup))
+        let history = DictationHistory(directory: directory.appendingPathComponent("history"))
+        history.configure(enabled: true, asr: "synthetic", prompt: "synthetic")
+        coordinator.history = history; coordinator.ready = true; coordinator.diagnostics = logger
+        coordinator.press(); try capture.publish()
+        try await poll { await cleanup.calls == 1 }
+        coordinator.release()
+        try await poll { coordinator.state == .idle }
+        // The early chunk was the whole recording: one request, then the transcript as heard.
+        #expect(await cleanup.calls == 1 && insertion.texts == ["Synthetic where is."])
+        #expect(!coordinator.rawTranscriptionActive && !coordinator.message.contains("Raw transcription"))
+        await history.flush(); await logger.flush()
+        let entries = try decodeJSONLines(directory.appendingPathComponent("history/dictations.jsonl"), as: DictationHistory.Entry.self)
+        #expect(entries.count == 1 && entries.first?.cleanup == .repetition && entries.first?.cleaned == "Synthetic where is.")
+        let records = try decodeJSONLines(directory.appendingPathComponent("logs/debug.jsonl"), as: DiagnosticRecord.self)
+        #expect(records.first { $0.kind == .earlyChunks }?.early?.cleanupFailure == .repetition)
+        #expect(records.first { $0.kind == .cleanupFallback }?.cleanupFailure == .repetition)
+        #expect(!records.contains { $0.kind == .failure })
+    }
     @Test func earlyChunkEndingMidSentenceCleansToItsLastFullStopAndCarriesTheRest() async throws {
         let capture = EarlyCapture(), insertion = FakeInsertion(), cleanup = RecordingCleanup()
         let backend = SentenceCutBackend()

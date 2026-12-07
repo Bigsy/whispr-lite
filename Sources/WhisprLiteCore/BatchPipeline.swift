@@ -16,7 +16,8 @@ public struct DemoCleanup: TextCleanup {
 /// The final transcript and the cleaned text made from it.
 public enum CleanupPolicy: String, Codable, Sendable { case required, whenAvailable, disabled }
 public struct DictationText: Sendable, Equatable {
-    public enum Cleanup: String, Codable, Sendable { case cleaned, disabled, unavailable }
+    /// repetition: the cleanup reply looped on itself, so the transcript is used as it was heard.
+    public enum Cleanup: String, Codable, Sendable { case cleaned, disabled, unavailable, repetition }
     public let raw: String
     public let cleaned: String
     public let cleanup: Cleanup
@@ -31,11 +32,12 @@ extension String {
 /// Why cleanup produced no usable reply. Codes only; the reply never leaves the pipeline.
 public enum CleanupFailure: String, Error, Codable, Sendable, LocalizedError {
     /// length: the reply reached its token limit, usually an answer instead of a cleanup.
-    /// unfinished: any other stop. empty: only whitespace. status: a non-2xx or oversized
+    /// repetition: the reply reached its limit repeating one stretch of text; the pipeline
+    /// uses the raw transcript instead of failing. unfinished: any other stop. empty: only whitespace. status: a non-2xx or oversized
     /// response. connection: the request failed. invalidResponse: the reply did not decode.
-    case length, unfinished, empty, status, connection, invalidResponse
+    case length, repetition, unfinished, empty, status, connection, invalidResponse
     /// Cleanup runs at temperature zero, so the same text gets the same reply again.
-    var repeats: Bool { self == .length || self == .unfinished || self == .empty }
+    var repeats: Bool { self == .length || self == .repetition || self == .unfinished || self == .empty }
     public var errorDescription: String? { AppError.cleanup.errorDescription }
 }
 public struct PipelineFailure: Error, Sendable {
@@ -121,6 +123,13 @@ public struct BatchPipeline: Sendable {
         } catch is CancellationError { throw CancellationError() }
         catch {
             try Task.checkCancellation()
+            // A looping reply has no cleaned text to offer, but the transcript is fine: use it
+            // as heard, whatever the policy, and label it so history never counts it as cleaned.
+            if error as? CleanupFailure == .repetition {
+                await mark?(.cleanupEnd)
+                try Task.checkCancellation()
+                return .init(raw: raw, cleaned: raw, cleanup: .repetition)
+            }
             if cleanupPolicy == .whenAvailable {
                 await mark?(.cleanupEnd)
                 try Task.checkCancellation()

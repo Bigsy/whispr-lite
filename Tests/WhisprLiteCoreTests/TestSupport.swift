@@ -58,6 +58,11 @@ actor RefusingCleanup: TextCleanup {
     var calls = 0
     func clean(_ text: String) throws -> String { calls += 1; throw CleanupFailure.length }
 }
+/// A model stuck repeating its input until the token limit.
+actor LoopingCleanup: TextCleanup {
+    var calls = 0
+    func clean(_ text: String) throws -> String { calls += 1; throw CleanupFailure.repetition }
+}
 
 @MainActor final class FakeCapture: CaptureDriver {
     var begins = 0; var ends = 0; var suspended = 0

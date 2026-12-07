@@ -135,6 +135,8 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
         #expect(try await BatchPipeline(backend: backend, cleanup: cleanup).run(PCM16k([0.1])) == "Hello.")
         try stub(endpoint, "v1/chat/completions", json: chatReply("truncated", finish: "length"))
         await #expect(throws: CleanupFailure.length) { try await cleanup.clean("hello") }
+        try stub(endpoint, "v1/chat/completions", json: chatReply(String(repeating: "Why is ", count: 20), finish: "length"))
+        await #expect(throws: CleanupFailure.repetition) { try await cleanup.clean("why is") }
         try stub(endpoint, "v1/chat/completions", json: chatReply("Hello.", finish: "abort"))
         await #expect(throws: CleanupFailure.unfinished) { try await cleanup.clean("hello") }
         try stub(endpoint, "v1/chat/completions", json: ["choices": "synthetic"])
@@ -196,10 +198,28 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
         #expect(try await cleanup.clean("open whisper light") == "Open Whispr Lite.")
         try stub(endpoint, "completion", json: ["content": "An answer", "stop_type": "limit"])
         await #expect(throws: CleanupFailure.length) { try await cleanup.clean("hello") }
+        try stub(endpoint, "completion", json: ["content": String(repeating: "Where is\n", count: 14) + "Wh", "stop_type": "limit"])
+        await #expect(throws: CleanupFailure.repetition) { try await cleanup.clean("Where is") }
+        // A loop only counts at the limit: a finished reply that repeats is still text.
+        try stub(endpoint, "completion", json: ["content": "Ha ha ha.", "stop_type": "eos"])
+        #expect(try await cleanup.clean("ha ha ha") == "Ha ha ha.")
         try stub(endpoint, "completion", json: ["content": "Hello.", "stop_type": "none"])
         await #expect(throws: CleanupFailure.unfinished) { try await cleanup.clean("hello") }
         try stub(endpoint, "completion", json: ["choices": "synthetic"])
         await #expect(throws: CleanupFailure.invalidResponse) { try await cleanup.clean("hello") }
+    }
+    @Test func repetitionLoopNeedsRepeatsCoveringMostOfTheReply() {
+        // S1-mini's measured reply to "Where is", cut at the token limit mid-word.
+        #expect(HTTPCleanup.isRepetitionLoop(String(repeating: "Where is\n", count: 42) + "Wher"))
+        #expect(HTTPCleanup.isRepetitionLoop(String(repeating: "How is ", count: 30)))
+        #expect(HTTPCleanup.isRepetitionLoop("Where is? " + String(repeating: "Where is\n", count: 10)))
+        #expect(HTTPCleanup.isRepetitionLoop(String(repeating: "!", count: 40)))
+        // Ordinary cleanups cut off by the limit, including ones with a short repeated tail.
+        #expect(!HTTPCleanup.isRepetitionLoop("An answer"))
+        #expect(!HTTPCleanup.isRepetitionLoop("Synthetic text about a review that runs on and gets cut off at the lim"))
+        #expect(!HTTPCleanup.isRepetitionLoop("Good morning everyone, I wanted to say thanks thanks thanks"))
+        #expect(!HTTPCleanup.isRepetitionLoop("A long synthetic paragraph. A long synthetic paragraph. Then something new"))
+        #expect(!HTTPCleanup.isRepetitionLoop(""))
     }
     @Test func s1MiniFormatSendsItsTrainedPromptWithVocabularyAndMapsEmpty() async throws {
         let (endpoint, http) = try fixture()

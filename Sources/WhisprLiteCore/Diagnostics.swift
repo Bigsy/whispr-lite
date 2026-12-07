@@ -6,6 +6,8 @@ public enum DiagnosticKind: String, Codable, Sendable {
     case loggingEnabled, loggingDisabled, configuration, preparationStarted, preparationProgress, preparationReady, preparationFailed
     case permissions, readiness, hotkey, state, timing, capture, coverage, earlyChunks, mediaState, mediaCommand, mediaReply
     case targetSnapshot, modifierState, insertionCheck, insertionMethod, clipboardRestore, cancelled, completed, failure, suspended, shutdown
+    /// Cleanup gave no usable reply and the raw transcript was inserted; `cleanupFailure` says why.
+    case cleanupFallback
 }
 public enum DiagnosticCode: String, Codable, Sendable {
     case press, release, cancel, ready, notReady

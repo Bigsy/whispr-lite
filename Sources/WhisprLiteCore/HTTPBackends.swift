@@ -208,6 +208,23 @@ public struct HTTPCleanup: TextCleanup, ReleaseWarmableCleanup {
     /// Cleanup output is about as long as its input. A fixed 512 cut off long fast dictations,
     /// and let a short input the model answers instead of cleans run on for hundreds of tokens.
     static func outputLimit(for text: String) -> Int { min(1024, max(128, text.utf8.count / 2 + 64)) }
+    /// A reply that reached its limit while repeating one stretch of text, as S1-mini does on
+    /// some short unpunctuated phrases ("Where is" becomes "Where is\nWhere is\n..."). The
+    /// repeats must run to the end, cover at least half the reply and occur three times, so a
+    /// long cleanup cut off mid-text is still a plain length failure.
+    static func isRepetitionLoop(_ reply: String) -> Bool {
+        let scalars = Array(reply.unicodeScalars)
+        let count = scalars.count
+        guard count >= 6 else { return false }
+        for period in 1...(count / 3) {
+            // Extend backwards from the end while each scalar matches the one a period later.
+            var start = count - period
+            while start > 0, scalars[start - 1] == scalars[start - 1 + period] { start -= 1 }
+            let run = count - start
+            if run >= 3 * period, run * 2 >= count { return true }
+        }
+        return false
+    }
     private func messages(_ text: String) throws -> [[String: String]] {
         // Tags mark the transcript as text to clean; sent bare, dictated requests get answered.
         let user = "<transcript>\n\(text)\n</transcript>\n\nOutput only the cleaned transcript."
@@ -382,7 +399,8 @@ public struct HTTPCleanup: TextCleanup, ReleaseWarmableCleanup {
         let result: Response
         do { result = try JSONDecoder().decode(Response.self, from: data) } catch { throw CleanupFailure.invalidResponse }
         guard let choice = result.choices.first, choice.finish_reason == "stop" else {
-            throw result.choices.first?.finish_reason == "length" ? CleanupFailure.length : .unfinished
+            guard let choice = result.choices.first, choice.finish_reason == "length" else { throw CleanupFailure.unfinished }
+            throw isRepetitionLoop(choice.message.content) ? CleanupFailure.repetition : .length
         }
         return choice.message.content
     }
@@ -393,7 +411,7 @@ public struct HTTPCleanup: TextCleanup, ReleaseWarmableCleanup {
         do { result = try JSONDecoder().decode(Response.self, from: data) } catch { throw CleanupFailure.invalidResponse }
         switch result.stop_type {
         case "eos", "word": return result.content
-        case "limit": throw CleanupFailure.length
+        case "limit": throw isRepetitionLoop(result.content) ? CleanupFailure.repetition : .length
         default: throw CleanupFailure.unfinished
         }
     }

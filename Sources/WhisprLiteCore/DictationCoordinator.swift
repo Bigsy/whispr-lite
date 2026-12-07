@@ -192,6 +192,11 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
                         if !sentence.rest.isEmpty { work.report.sentenceCuts += 1 }
                         carry = sentence.rest
                         let result = try await pipeline.finish(sentence.text)
+                        if result.cleanup == .repetition {
+                            // The same text loops again at release; let the final pass fall back without asking.
+                            work.refused = PipelineFailure(reason: .cleanup, rawText: sentence.text, cleanupFailure: .repetition)
+                            work.report.cleanupFailure = .repetition; work.report.stop = .failed; break
+                        }
                         guard result.cleanup == .cleaned else {
                             work.cleanupUnavailable = true; work.report.stop = .failed; break
                         }
@@ -351,8 +356,12 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
                 let dictation = try await self.transcribeFinalAudio(captured, session: id, owner: owner)
                 guard self.generation == owner, !Task.isCancelled else { return }
                 if let dictation {
-                    self.rawTranscriptionActive = dictation.cleanup != .cleaned
+                    // A looping reply still means the cleanup service answered: stay out of raw mode.
+                    self.rawTranscriptionActive = dictation.cleanup == .disabled || dictation.cleanup == .unavailable
                     self.history?.record(dictation)
+                    if dictation.cleanup == .repetition {
+                        self.diagnostics?.record(.init(.cleanupFallback, session: id, cleanupFailure: .repetition))
+                    }
                 }
                 self.timings.mark(.resultReady, session: id)
                 guard let text = dictation?.cleaned else { self.complete(); return }

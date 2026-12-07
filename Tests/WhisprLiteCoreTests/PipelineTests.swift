@@ -141,6 +141,20 @@ private struct ContextCorrectionCleanup: TextCleanup {
         #expect(result == .init(raw: "Raw words", cleaned: "Raw words", cleanup: .disabled))
         #expect(await cleanup.calls == 0)
     }
+    @Test func loopingCleanupUsesTheRawTranscriptEvenWhenCleanupIsRequired() async throws {
+        let cleanup = LoopingCleanup()
+        var pipeline = BatchPipeline(backend: FakeASRBackend(), cleanup: cleanup)
+        pipeline.cleanupPolicy = .required
+        #expect(try await pipeline.finish("Where is") == .init(raw: "Where is", cleaned: "Where is", cleanup: .repetition))
+        // An early chunk that looped on the same text falls back without a second request.
+        let refused = PipelineFailure(reason: .cleanup, rawText: "Where is", cleanupFailure: .repetition)
+        #expect(try await pipeline.finish("Where is", refused: refused).cleanup == .repetition)
+        #expect(await cleanup.calls == 1)
+        // Other failures under the required policy still fail as before.
+        await #expect(throws: PipelineFailure.self) {
+            try await BatchPipeline(backend: FakeASRBackend(), cleanup: RefusingCleanup()).finish("Where is")
+        }
+    }
     @Test func optionalCleanupFallsBackOnFailureAndRecoversOnNextResult() async throws {
         let cleanup = ReconnectingCleanup()
         var pipeline = BatchPipeline(backend: FakeASRBackend(), cleanup: cleanup)
