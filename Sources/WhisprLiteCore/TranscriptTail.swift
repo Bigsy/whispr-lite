@@ -6,10 +6,13 @@ import ParakeetCore
 /// the tail fallback did. Seconds and counts only, so there is no route for words or audio.
 public struct TranscriptCoverage: Codable, Sendable, Equatable {
     public enum Outcome: String, Codable, Sendable {
-        /// unavailable: the backend reports no word timings. noWords: an empty transcript.
-        /// covered: no clear speech after the last word. uncovered: some, in a clip a single
-        /// ASR window holds, left as is. recovered/unrecovered: the tail was decoded again
-        /// and did or did not add words. partial: added words but possible speech remains.
+        /// unavailable: the backend reports no word timings. noWords: an empty transcript
+        /// (when it had speech energy and silence to trim, the trimmed speech was decoded once
+        /// more without a credible result). covered: no clear speech after the last word.
+        /// uncovered: some, in a clip a single ASR window holds, left as is.
+        /// recovered/unrecovered: the tail (or an empty transcript's trimmed speech) was
+        /// decoded again and did or did not add words. partial: added words but possible
+        /// speech remains.
         case unavailable, noWords, covered, uncovered, recovered, unrecovered, partial
     }
     /// Possible missing speech, never a claim that RMS activity proves lost words.
@@ -84,6 +87,37 @@ public enum TranscriptTail {
             // quiet noise floor would classify that same floor as speech. Require
             // the upper adaptive clamp before showing an empty-result warning.
             coverage.speechAfterSeconds = speechSeconds(samples, from: 0, threshold: 0.008)
+            // Unified can decode a lone short word after long leading silence to nothing.
+            // Decode the speech span once more with the silence trimmed; keep the empty
+            // result unless that decode is credible.
+            guard let span = trimmedSpeechSpan(samples) else { return result() }
+            try Task.checkCancellation()
+            let started = ContinuousClock.now
+            let heard: [TimedWord]
+            do { heard = try await redecode(PCM16k(Array(samples[span]))) ?? [] }
+            catch is CancellationError { throw CancellationError() }
+            catch { try Task.checkCancellation(); heard = [] }
+            try Task.checkCancellation()
+            coverage.fallbackMS = started.duration(to: .now).milliseconds
+            coverage.fallbackAttempts = 1
+            let offset = Double(span.lowerBound) / Double(PCM16k.rate)
+            // ParakeetCore pads audio under a second, so timings can reach one second.
+            let duration = max(1.0, Double(span.count) / Double(PCM16k.rate))
+            // A filler alone ("Uh") is what noise most often decodes to; keep the result empty.
+            let fillers: Set<String> = ["uh", "um", "er", "erm", "hmm", "mm", "ah", "eh"]
+            guard !heard.isEmpty,
+                  !heard.allSatisfy({ WordTokens.words($0.text).allSatisfy { fillers.contains($0) } }),
+                  heard.allSatisfy({ $0.start.isFinite && $0.end.isFinite && $0.confidence.isFinite
+                      && $0.start >= 0 && $0.end >= $0.start && $0.end <= duration + 0.08 }),
+                  heard.map(\.confidence).reduce(0, +) / Float(heard.count) >= minimumConfidence else {
+                coverage.recoveredWords = 0
+                return result()
+            }
+            transcript = heard.map { TimedWord(text: $0.text, start: offset + $0.start, end: offset + $0.end, confidence: $0.confidence) }
+            output = transcript.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+            coverage.recoveredWords = transcript.count
+            coverage.outcome = .recovered
+            _ = assess()
             return result()
         }
         guard assess() >= minimumSpeechSeconds else { coverage.outcome = .covered; return result() }
@@ -154,6 +188,60 @@ public enum TranscriptTail {
         guard !missing.isEmpty,
               missing.map(\.confidence).reduce(0, +) / Float(missing.count) >= minimumConfidence else { return [] }
         return missing
+    }
+
+    /// Leading and trailing audio kept around the speech of an empty transcript's retry.
+    static let trimMarginSeconds = 0.3
+
+    /// For an empty transcript: the span from the first to the last frame above the upper
+    /// speech clamp, widened by `trimMarginSeconds` and to at least one second. Nil without
+    /// at least two such frames, or when trimming would remove less than half a second.
+    static func trimmedSpeechSpan(_ samples: [Float]) -> Range<Int>? {
+        var first: Int?, last = 0, voiced = 0
+        var offset = 0
+        while offset + frameSamples <= samples.count {
+            if rms(samples, at: offset) > 0.008 {
+                first = first ?? offset; last = offset + frameSamples
+                if voiced < 2, isVoiced(samples, at: offset) { voiced += 1 }
+            }
+            offset += frameSamples
+        }
+        // Coughs, clicks and bumps have energy but no pitch; decoding them alone invents words.
+        guard let first, voiced >= 2 else { return nil }
+        let margin = sample(trimMarginSeconds)
+        // At least one second, extended after the speech: ParakeetCore pads shorter audio with
+        // trailing zeros anyway, and longer leading silence is what defeats the first decode.
+        let lower = max(0, first - margin)
+        let span = lower..<min(samples.count, max(last + margin, lower + PCM16k.rate))
+        guard samples.count - span.count >= sample(0.5) else { return nil }
+        return span
+    }
+
+    /// Whether an 80 ms frame has a pitch-like period (60 to 400 Hz): the peak normalized
+    /// autocorrelation of the pre-emphasized frame reaches `voicingThreshold`. Synthetic short
+    /// words scored at least 0.29 on their second-best frame; noise bursts at most 0.14.
+    static let voicingThreshold: Float = 0.25
+    static func isVoiced(_ samples: [Float], at offset: Int) -> Bool { voicingScore(samples, at: offset) >= voicingThreshold }
+    static func voicingScore(_ samples: [Float], at offset: Int) -> Float {
+        var frame = [Float](repeating: 0, count: frameSamples)
+        for index in 0..<frameSamples {
+            let previous = offset + index > 0 ? samples[offset + index - 1] : 0
+            frame[index] = samples[offset + index] - 0.97 * previous
+        }
+        var best: Float = 0
+        frame.withUnsafeBufferPointer { buffer in
+            let base = buffer.baseAddress!
+            for lag in (PCM16k.rate / 400)...(PCM16k.rate / 60) {
+                let length = vDSP_Length(frameSamples - lag)
+                var cross: Float = 0, head: Float = 0, tail: Float = 0
+                vDSP_dotpr(base, 1, base + lag, 1, &cross, length)
+                vDSP_svesq(base, 1, &head, length)
+                vDSP_svesq(base + lag, 1, &tail, length)
+                let scale = (head * tail).squareRoot()
+                if scale > 0 { best = max(best, cross / scale) }
+            }
+        }
+        return best
     }
 
     /// FluidAudio 0.17.7 `ChunkProcessor.adaptiveSpeechRmsThreshold`: 0.3 times the 75th

@@ -156,7 +156,7 @@ public struct CleanupService: Sendable {
         }
         let help = try await system.checked(binary.path, ["--help"], environment: environment).text
         let flags = stack.serverArguments(directory: directory, port: port)
-        let required = flags.filter { $0.hasPrefix("--") } + (stack.artifacts["drafter"] == nil ? [] : ["draft-mtp"]) + ["mmap+mlock"]
+        let required = flags.filter { $0.hasPrefix("--") } + (stack.artifacts["drafter"] == nil ? ["ngram-simple"] : ["draft-mtp"]) + ["mmap+mlock"]
         guard required.allSatisfy({ help.contains($0) }) else { throw CleanupEngineFailure("llama.cpp does not support the required cleanup flags") }
         return [binary.path] + flags
     }

@@ -81,7 +81,7 @@ import Darwin
             if [ "$1" = --version ]; then
               echo 'version: 0.6.0 (build \(number), commit abcdef01)'
             else
-              echo '--spec-type draft-mtp --spec-draft-n-max --swa-full --load-mode mmap+mlock --reasoning --temp --alias --host --port --no-webui --no-slots --no-context-shift --cors-origins --log-disable'
+              echo '--spec-type draft-mtp ngram-simple --spec-draft-n-max --spec-ngram-simple-size-n --spec-ngram-simple-size-m --swa-full --load-mode mmap+mlock --reasoning --temp --alias --host --port --no-webui --no-slots --no-context-shift --cors-origins --log-disable'
             fi
             """
             try Data(text.utf8).write(to: binary)
@@ -215,7 +215,9 @@ import Darwin
         #expect(service.stack.alias == "synthetic-small" && service.stack.promptFormat == .s1Mini && service.stack.models == nil)
         let arguments = try await service.verify()
         #expect(arguments[1...2] == ["-m", fixture.directory.appendingPathComponent("small.gguf").path])
-        #expect(!arguments.contains("--spec-type") && !arguments.contains("-md") && !arguments.contains("--swa-full"))
+        // No drafter: n-gram drafting from context instead of multi-token prediction.
+        #expect(!arguments.contains("-md") && !arguments.contains("--swa-full") && !arguments.contains("draft-mtp"))
+        #expect(arguments.contains("ngram-simple"))
         #expect(arguments.contains("mmap+mlock") && arguments.contains("synthetic-small"))
         try await service.prepare() // No curl: the model and runtime are already cached.
         // Nothing is recorded until an install succeeds.

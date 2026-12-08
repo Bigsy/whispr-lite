@@ -1,6 +1,6 @@
-# Gating the cleanup LLM (desk research)
+# Gating the cleanup LLM
 
-Desk research, 2026-12-08, no measurements yet: can most dictations skip the cleanup LLM?
+Desk research and one measurement, 2026-12-08: can most dictations skip the cleanup LLM?
 Context from [cleanup-edit-analysis.md](cleanup-edit-analysis.md): 55% unchanged, 23%
 punctuation-only.
 
@@ -40,5 +40,47 @@ Skip rate at a false-skip rate of at most about 0.5%, with per-category recall (
 dictionary terms, spoken punctuation and command-like dictations need about 100%), checked by
 running the gate in shadow mode beside cleanup and recording counts only.
 
-**Next step:** measure option 1 with the synthetic cleanup fixtures, because it needs no new
-model and cannot skip wrongly.
+## Measured: n-gram drafting in llama.cpp (option 1)
+
+S1-mini (the default cleanup model, no drafter of its own), llama.cpp b12728, M4 Pro, a separate
+test server with the app's flags, the app's exact S1-mini prompt with a synthetic vocabulary, 117
+synthetic fixtures (102 the model edits, 15 it returns unchanged), 3 rounds, warm rounds timed.
+
+| Server option | Output vs plain | Median | Unchanged median | 90th percentile | Slowest |
+|---|---|---|---|---|---|
+| none (two runs) | | 78 ms | 101 to 109 ms | 188 to 191 ms | 613 to 652 ms |
+| `ngram-simple` n=12, m=48 (defaults) | identical | 74 ms | 82 ms | 183 ms | |
+| `ngram-simple` n=4, m=32 | identical | 69 ms | 54 ms | 169 ms | |
+| **`ngram-simple` n=2, m=16** | **identical** | **66 ms** | **56 ms** | **138 ms** | **288 ms** |
+| `ngram-simple` n=3, m=16 | identical | 65 ms | 59 ms | 147 ms | 275 ms |
+| `ngram-simple` n=2, m=32 | identical | 71 ms | 49 ms | 150 ms | 278 ms |
+| `ngram-simple` n=1, m=16 | identical | 72 ms | 58 ms | 156 ms | 428 ms |
+| `ngram-map-k` n=3, m=32 | identical | 76 ms | 105 ms | 187 ms | |
+
+`ngram-simple` drafts from n-grams anywhere in the context, including the transcript in the prompt,
+so it is prompt-lookup decoding with no extra model. Outputs were byte-identical in every run.
+
+**Decision:** shipped for models without their own drafter (`--spec-type ngram-simple
+--spec-ngram-simple-size-n 2 --spec-ngram-simple-size-m 16` in `CleanupStack.serverArguments`).
+Gemma keeps its multi-token-prediction drafter.
+
+Gemma (the other cleanup model, which ships its own multi-token-prediction drafter), same fixtures
+and chat request as the app:
+
+| Server option | Output vs current | Median | Unchanged median | 90th percentile | Slowest | Draft acceptance |
+|---|---|---|---|---|---|---|
+| **draft-mtp, current (two runs)** | | **110 to 111 ms** | **114 to 118 ms** | **221 to 224 ms** | 586 to 596 ms | 75% |
+| none | identical | 171 ms | 260 ms | 455 ms | 1,393 ms | |
+| ngram-simple n=2, m=16 | identical | 165 ms | 119 ms | 325 ms | 903 ms | 41% |
+| draft-mtp and ngram-simple together | identical | 123 ms | 120 ms | 278 ms | 748 ms | 49% |
+
+Gemma's own drafter already beats n-gram drafting, and combining the two is slower than the drafter
+alone, so Gemma keeps draft-mtp only.
+
+With S1-mini, cleanup already takes about 80 ms at the median (the "hundreds of ms" figures came
+from the earlier Gemma setup), so a separate skip gate would now save little. Real dictation is
+55% unchanged, against 13% in this fixture set, so the real gain should be larger than the
+synthetic median suggests.
+
+**Revisit if:** the cleanup model changes (re-measure n and m, or check for a drafter), or cleanup
+latency again becomes the main delay; then a learned gate (option 2) is the next step.

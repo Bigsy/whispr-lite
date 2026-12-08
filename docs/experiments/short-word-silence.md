@@ -28,7 +28,23 @@ to 5 s before, over three floors: digital zeros, white noise at about -70 dBFS a
 - Earlier, 1 of 400 recent recordings was empty for Unified but not for Ultra and Nano.
 - Leading silence before the first word: median 0.8 s, 90% under 1.3 s, 14 of 392 over 2 s.
 
-**Conclusion:** rare in practice, but a whole dictation is lost when it happens. A targeted
-fallback fits: only when the transcript is empty and the audio has speech energy, trim to the
-speech span and decode once more. It runs on about 2% of dictations and cannot change any
-non-empty result.
+**Conclusion:** rare in practice, but a whole dictation is lost when it happens.
+
+## Fix (`TranscriptTail`, empty transcripts only)
+
+When the transcript is empty, take the frames above the empty-result speech level (RMS 0.008),
+require at least two of them to be voiced, trim to that span with 0.3 s before and at least
+a one-second window, and decode once more. Keep the retry only if it is credible (FluidAudio's
+0.7 mean-confidence bar) and not just a filler ("Uh", "Um").
+
+- Voicing is the peak normalized autocorrelation of the pre-emphasized 80 ms frame over 60 to
+  400 Hz lags. Synthetic short words scored at least 0.29 on their second-best frame; pink,
+  brown and white noise bursts at most 0.14; the threshold is 0.25.
+- The one-second minimum matters: ParakeetCore pads shorter audio, so word timings can run past
+  a shorter span, and longer leading margins (0.8 s) made Unified miss the word again.
+- Results through the app's own backend: all 15 dropped words recovered (retry 220 to 430 ms
+  including the first decode), no non-empty result changed, 0 words invented on 58 noise
+  bursts and clicks (before the voicing and filler guards: 33 of 58 produced "Uh" or "Yeah."),
+  and the retry never fired on the 400 most recent real recordings.
+- Known limit: background speech with no dictation is voiced, so it can be retried; the
+  confidence bar is the only guard there.

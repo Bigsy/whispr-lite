@@ -148,11 +148,14 @@ struct CleanupStack: Codable, Sendable {
         return block
     }
     func serverArguments(directory: URL, port: Int) -> [String] {
-        // Multi-token prediction needs the model's own drafter; a model without one runs plain.
+        // Multi-token prediction needs the model's own drafter. A model without one drafts from
+        // n-grams already in context: cleanup output mostly repeats the transcript, so greedy
+        // verification accepts runs of it. Same output; on synthetic fixtures (M4 Pro, S1-mini)
+        // median 78 to 66 ms, 90th percentile 188 to 138 ms (docs/experiments).
         let speculation = artifacts["drafter"].map {
             ["--spec-type", "draft-mtp", "-md", directory.appendingPathComponent($0.file).path,
              "--spec-draft-n-max", "6", "--swa-full"]
-        } ?? []
+        } ?? ["--spec-type", "ngram-simple", "--spec-ngram-simple-size-n", "2", "--spec-ngram-simple-size-m", "16"]
         return ["-m", directory.appendingPathComponent(artifacts["model"]!.file).path] + speculation
             + ["-c", "4096", "-np", "1", "-fa", "on",
                "--load-mode", "mmap+mlock", "--reasoning", "off", "--temp", "0",

@@ -45,7 +45,6 @@ private actor CoverageBackend: ASRBackend {
         let long = try clip(seconds: 20, speech: [1...10])
         let untimed = try await TranscriptTail.complete(long, text: "Kept.", words: nil, redecode: decode)
         #expect(untimed.text == "Kept." && untimed.coverage == .init(.unavailable, audioSeconds: 20))
-        #expect(try await TranscriptTail.complete(long, text: "", words: [], redecode: decode).coverage?.outcome == .noWords)
         let covered = try await TranscriptTail.complete(long, text: "Kept.", words: [word("Kept.", 9.7)], redecode: decode)
         #expect(covered.text == "Kept." && covered.coverage?.outcome == .covered)
         #expect(abs((covered.coverage?.lastWordEndSeconds ?? 0) - 10) < 1e-9 && covered.coverage?.speechAfterSeconds == 0)
@@ -55,6 +54,57 @@ private actor CoverageBackend: ASRBackend {
         #expect((single.coverage?.speechAfterSeconds ?? 0) > 3.5 && single.coverage?.fallbackMS == nil)
         #expect(decodes == 0)
     }
+    @Test func emptyTranscriptWithLeadingSilenceIsDecodedOnceTrimmed() async throws {
+        let audio = try clip(seconds: 6, speech: [5...5.5])
+        var spans: [Int] = []
+        let result = try await TranscriptTail.complete(audio, text: "", words: []) { trimmed in
+            spans.append(trimmed.samples.count)
+            return [TimedWord(text: "Yes.", start: 0.3, end: 0.7, confidence: 0.95)]
+        }
+        #expect(spans.count == 1)
+        // 0.5 s of speech plus 0.3 s each side, to whole 80 ms frames.
+        #expect(abs(Double(spans[0]) / Double(PCM16k.rate) - 1.1) < 0.1)
+        // A shorter word still gets a one-second retry, extended after the speech.
+        let short = try clip(seconds: 6, speech: [4...4.2])
+        let span = try #require(TranscriptTail.trimmedSpeechSpan(short.samples))
+        #expect(span.count == PCM16k.rate && abs(Double(span.lowerBound) / Double(PCM16k.rate) - 3.7) < 0.1)
+        #expect(result.text == "Yes." && result.coverage?.outcome == .recovered && result.coverage?.recoveredWords == 1)
+        #expect(result.coverage?.fallbackAttempts == 1)
+        let first = try #require(result.words?.first)
+        #expect(abs(first.start - 5.0) < 0.1)
+    }
+
+    @Test func emptyTranscriptRetryKeepsEmptyWhenUnhelpfulOrNothingToTrim() async throws {
+        var decodes = 0
+        let leading = try clip(seconds: 6, speech: [5...5.5])
+        let none = try await TranscriptTail.complete(leading, text: "", words: []) { _ in decodes += 1; return [] }
+        #expect(none.text.isEmpty && none.coverage?.outcome == .noWords && none.coverage?.recoveredWords == 0)
+        let weak = try await TranscriptTail.complete(leading, text: "", words: []) { _ in
+            decodes += 1; return [TimedWord(text: "Hm.", start: 0.3, end: 0.5, confidence: 0.2)]
+        }
+        #expect(weak.text.isEmpty && weak.coverage?.outcome == .noWords)
+        #expect(decodes == 2)
+        let filler = try await TranscriptTail.complete(leading, text: "", words: []) { _ in
+            decodes += 1; return [TimedWord(text: "Uh", start: 0.3, end: 0.5, confidence: 0.95)]
+        }
+        #expect(filler.text.isEmpty && filler.coverage?.outcome == .noWords && decodes == 3)
+        // Loud broadband noise has energy but no pitch, so it is not retried.
+        var state: UInt32 = 12_345 // fixed-seed white noise, so the test is deterministic
+        var burst = [Float](repeating: 0, count: 3 * PCM16k.rate)
+        for index in (2 * PCM16k.rate)..<(2 * PCM16k.rate + PCM16k.rate / 2) {
+            state = state &* 1_664_525 &+ 1_013_904_223
+            burst[index] = (Float(state >> 8) / Float(1 << 24) - 0.5) * 0.4
+        }
+        _ = try await TranscriptTail.complete(try PCM16k(burst), text: "", words: []) { _ in decodes += 1; return [] }
+        #expect(decodes == 3)
+        // No speech energy (a quiet floor or exact zeros) and speech filling the clip are not retried.
+        for audio in [try clip(seconds: 3, speech: []), try PCM16k([Float](repeating: 0, count: PCM16k.rate)),
+                      try clip(seconds: 2, speech: [0...2])] {
+            _ = try await TranscriptTail.complete(audio, text: "", words: []) { _ in decodes += 1; return [] }
+        }
+        #expect(decodes == 3)
+    }
+
     @Test func emptyTranscriptsDoNotCallAQuietNoiseFloorMissingSpeech() async throws {
         let quiet = try await TranscriptTail.complete(clip(seconds: 2, speech: []), text: "", words: []) { _ in [] }
         let active = try await TranscriptTail.complete(clip(seconds: 2, speech: [0...2]), text: "", words: []) { _ in [] }
