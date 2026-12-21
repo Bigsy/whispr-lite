@@ -5,7 +5,9 @@ source scripts/swift-env.sh
 task_scratch_path=.build
 export SWIFT_EXEC="$PWD/scripts/swiftc-app.py"
 export WHISPR_SWIFTC_PATH="$(xcrun --find swiftc)"
-swift build --scratch-path "$task_scratch_path" -c release --arch arm64 "${swift_flags[@]}"
+# Xcode 27.3's default build system runs the compiler driver in-process and rejects the
+# SWIFT_EXEC wrapper above; the native one still runs it.
+swift build --build-system native --scratch-path "$task_scratch_path" -c release --arch arm64 "${swift_flags[@]}"
 scripts/build-media.sh
 # Follow SwiftPM's current output link; SDK/toolchain updates can change its layout.
 # A hard-coded target triple can package an old executable left in the build cache.
