@@ -1,0 +1,463 @@
+{
+  "schema": 1,
+  "version": "lists-v1",
+  "provenance": "Synthetic list dictations written for checking that cleanup keeps every list item (2026-12-21). Items are lowercase word sequences that must appear in order; absent words are corrected away. No real dictation.",
+  "cases": [
+    {
+      "id": "plain-shopping",
+      "category": "plain",
+      "raw": "We need milk, eggs and bread.",
+      "items": [
+        "milk",
+        "eggs",
+        "bread"
+      ]
+    },
+    {
+      "id": "plain-travel",
+      "category": "plain",
+      "raw": "Can you bring the passport, the tickets and the charger?",
+      "items": [
+        "passport",
+        "tickets",
+        "charger"
+      ]
+    },
+    {
+      "id": "plain-colours",
+      "category": "plain",
+      "raw": "The three colours are red, green and blue.",
+      "items": [
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    {
+      "id": "plain-cities",
+      "category": "plain",
+      "raw": "I'd like to visit Lisbon, Porto and Madrid next year.",
+      "items": [
+        "lisbon",
+        "porto",
+        "madrid"
+      ]
+    },
+    {
+      "id": "plain-services",
+      "category": "plain",
+      "raw": "Add Redis, Postgres and Kafka to the diagram.",
+      "items": [
+        "redis",
+        "postgres",
+        "kafka"
+      ]
+    },
+    {
+      "id": "plain-languages",
+      "category": "plain",
+      "raw": "She speaks French, German, Italian and Spanish.",
+      "items": [
+        "french",
+        "german",
+        "italian",
+        "spanish"
+      ]
+    },
+    {
+      "id": "plain-oxford",
+      "category": "plain",
+      "raw": "Pick up apples, pears, plums, and grapes.",
+      "items": [
+        "apples",
+        "pears",
+        "plums",
+        "grapes"
+      ]
+    },
+    {
+      "id": "plain-names",
+      "category": "plain",
+      "raw": "Email Priya, Tom and the finance team about the invoice.",
+      "items": [
+        "priya",
+        "tom",
+        "finance team"
+      ]
+    },
+    {
+      "id": "plain-negation",
+      "category": "plain",
+      "raw": "The bug affects Chrome, Safari and Firefox but not Edge.",
+      "items": [
+        "chrome",
+        "safari",
+        "firefox",
+        "not edge"
+      ]
+    },
+    {
+      "id": "plain-ones",
+      "category": "plain",
+      "raw": "I can't decide between the blue one, the green one and the grey one.",
+      "items": [
+        "blue one",
+        "green one",
+        "grey one"
+      ]
+    },
+    {
+      "id": "bare-shopping",
+      "category": "unpunctuated",
+      "raw": "we need milk eggs and bread",
+      "items": [
+        "milk",
+        "eggs",
+        "bread"
+      ]
+    },
+    {
+      "id": "bare-sizes",
+      "category": "unpunctuated",
+      "raw": "the options are small medium and large",
+      "items": [
+        "small",
+        "medium",
+        "large"
+      ]
+    },
+    {
+      "id": "bare-invite",
+      "category": "unpunctuated",
+      "raw": "invite tom sarah and james to the meeting",
+      "items": [
+        "tom",
+        "sarah",
+        "james"
+      ]
+    },
+    {
+      "id": "bare-packing",
+      "category": "unpunctuated",
+      "raw": "pack socks shirts trousers and a jumper",
+      "items": [
+        "socks",
+        "shirts",
+        "trousers",
+        "jumper"
+      ]
+    },
+    {
+      "id": "bare-feelings",
+      "category": "unpunctuated",
+      "raw": "words like happy sad and angry",
+      "items": [
+        "happy",
+        "sad",
+        "angry"
+      ]
+    },
+    {
+      "id": "bare-tools",
+      "category": "unpunctuated",
+      "raw": "hammer nails screwdriver",
+      "items": [
+        "hammer",
+        "nails",
+        "screwdriver"
+      ]
+    },
+    {
+      "id": "bare-fruit",
+      "category": "unpunctuated",
+      "raw": "apples pears plums",
+      "items": [
+        "apples",
+        "pears",
+        "plums"
+      ]
+    },
+    {
+      "id": "cue-yes-no",
+      "category": "cue-words",
+      "raw": "The answers can be yes, no or maybe.",
+      "items": [
+        "yes",
+        "no",
+        "maybe"
+      ]
+    },
+    {
+      "id": "cue-greetings",
+      "category": "cue-words",
+      "raw": "Say hello, hi and hey to see which one sounds best.",
+      "items": [
+        "hello",
+        "hi",
+        "hey"
+      ]
+    },
+    {
+      "id": "cue-homophones",
+      "category": "cue-words",
+      "raw": "The words right, write and rite all sound the same.",
+      "items": [
+        "right",
+        "write",
+        "rite"
+      ]
+    },
+    {
+      "id": "cue-fillers-meta",
+      "category": "cue-words",
+      "raw": "Avoid fillers like um, uh and er in your talk.",
+      "items": [
+        "um",
+        "uh",
+        "er"
+      ]
+    },
+    {
+      "id": "cue-discourse",
+      "category": "cue-words",
+      "raw": "Type the words so, well and actually into the search box.",
+      "items": [
+        "so",
+        "well",
+        "actually"
+      ]
+    },
+    {
+      "id": "cue-like",
+      "category": "cue-words",
+      "raw": "My favourite words are like, literally and basically.",
+      "items": [
+        "like",
+        "literally",
+        "basically"
+      ]
+    },
+    {
+      "id": "cue-repeat",
+      "category": "cue-words",
+      "raw": "The colours were red, red and blue.",
+      "items": [
+        "red",
+        "red",
+        "blue"
+      ]
+    },
+    {
+      "id": "cue-tick-tock",
+      "category": "cue-words",
+      "raw": "The clock goes tick, tock, tick, tock.",
+      "items": [
+        "tick",
+        "tock",
+        "tick",
+        "tock"
+      ]
+    },
+    {
+      "id": "cue-wait",
+      "category": "cue-words",
+      "raw": "The signs say wait, stop and go.",
+      "items": [
+        "wait",
+        "stop",
+        "go"
+      ]
+    },
+    {
+      "id": "cue-buttons",
+      "category": "cue-words",
+      "raw": "The buttons say cancel, undo and redo.",
+      "items": [
+        "cancel",
+        "undo",
+        "redo"
+      ]
+    },
+    {
+      "id": "cue-greek",
+      "category": "cue-words",
+      "raw": "Call them Alpha, Beta, and Gamma.",
+      "items": [
+        "alpha",
+        "beta",
+        "gamma"
+      ]
+    },
+    {
+      "id": "short-fruit",
+      "category": "short",
+      "raw": "Apples, pears, plums.",
+      "items": [
+        "apples",
+        "pears",
+        "plums"
+      ]
+    },
+    {
+      "id": "short-days",
+      "category": "short",
+      "raw": "Monday, Tuesday, Wednesday.",
+      "items": [
+        "monday",
+        "tuesday",
+        "wednesday"
+      ]
+    },
+    {
+      "id": "short-colours",
+      "category": "short",
+      "raw": "Red, green, blue.",
+      "items": [
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    {
+      "id": "short-tools",
+      "category": "short",
+      "raw": "Docker, Kubernetes, Terraform.",
+      "items": [
+        "docker",
+        "kubernetes",
+        "terraform"
+      ]
+    },
+    {
+      "id": "short-drinks",
+      "category": "short",
+      "raw": "Coffee, tea or water?",
+      "items": [
+        "coffee",
+        "tea",
+        "water"
+      ]
+    },
+    {
+      "id": "embedded-trip",
+      "category": "embedded",
+      "raw": "So I was thinking for the trip we should pack sunscreen, a first aid kit and chargers for everything, and then maybe book the hotel tonight.",
+      "items": [
+        "sunscreen",
+        "first aid kit",
+        "chargers",
+        "book the hotel"
+      ]
+    },
+    {
+      "id": "embedded-release",
+      "category": "embedded",
+      "raw": "Before the release we need to fix the login bug, update the docs and tag the build, otherwise QA will block it.",
+      "items": [
+        "fix the login bug",
+        "update the docs",
+        "tag the build",
+        "block it"
+      ]
+    },
+    {
+      "id": "embedded-fillers",
+      "category": "embedded",
+      "raw": "Um, can you grab, uh, onions, garlic and, um, ginger from the shop?",
+      "items": [
+        "onions",
+        "garlic",
+        "ginger"
+      ]
+    },
+    {
+      "id": "embedded-models",
+      "category": "embedded",
+      "raw": "We compared three databases, Postgres, MySQL and SQLite, and Postgres was the fastest.",
+      "items": [
+        "postgres",
+        "mysql",
+        "sqlite",
+        "postgres"
+      ]
+    },
+    {
+      "id": "embedded-actually",
+      "category": "embedded",
+      "raw": "Actually, the meeting covers budget, hiring and travel.",
+      "items": [
+        "budget",
+        "hiring",
+        "travel"
+      ]
+    },
+    {
+      "id": "embedded-also",
+      "category": "embedded",
+      "raw": "We'll need chairs, tables as well as a projector and also some cables.",
+      "items": [
+        "chairs",
+        "tables",
+        "projector",
+        "cables"
+      ]
+    },
+    {
+      "id": "correction-name",
+      "category": "corrections",
+      "raw": "Invite Sam, Alex and Jo, no, Jordan.",
+      "items": [
+        "sam",
+        "alex",
+        "jordan"
+      ],
+      "absent": [
+        "jo"
+      ]
+    },
+    {
+      "id": "correction-list",
+      "category": "corrections",
+      "raw": "The tables are users, orders and payments, I mean users, orders, payments and refunds.",
+      "items": [
+        "users",
+        "orders",
+        "payments",
+        "refunds"
+      ]
+    },
+    {
+      "id": "correction-item",
+      "category": "corrections",
+      "raw": "Buy flour, sugar, no wait, butter, and eggs.",
+      "items": [
+        "flour",
+        "butter",
+        "eggs"
+      ],
+      "absent": [
+        "sugar"
+      ]
+    },
+    {
+      "id": "ordinal-steps",
+      "category": "ordinal",
+      "raw": "First, check the logs. Second, restart the service. Third, tell the team.",
+      "items": [
+        "check the logs",
+        "restart the service",
+        "tell the team"
+      ]
+    },
+    {
+      "id": "ordinal-inline",
+      "category": "ordinal",
+      "raw": "There are three steps: open the file, edit the header and save it.",
+      "items": [
+        "open the file",
+        "edit the header",
+        "save it"
+      ]
+    }
+  ]
+}

@@ -15,6 +15,8 @@ runtime or a change to how cleanup works.
 | 2026-12-08 | [Short words in silence](short-word-silence.md) | Rare in real use (no real drops in 286 dictations). Fixed: an empty result with voiced speech is decoded once more, trimmed. | It shows up in real use, or a FluidAudio update fixes it upstream. |
 | 2026-12-08 | [Cleanup gate and n-gram drafting](cleanup-gate-research.md) | Shipped llama.cpp n-gram drafting for drafter-less cleanup models: identical output, median 78 to 66 ms, 90th percentile 188 to 138 ms. No separate gate: S1-mini cleanup is already ~80 ms. | The cleanup model changes, or cleanup latency becomes the main delay again. |
 | 2026-12-07 | [Cleanup edit analysis](cleanup-edit-analysis.md) | Cleanup stays LLM-only; no rules-first path. Small models are expected to keep improving. | Cleanup latency becomes the main complaint. |
+| 2026-12-21 | [Stream-1 Mini](stream-1-mini.md) | Not adopted; OpenWhispr Text Edit was chosen. Keeps list items that S1-mini drops (140 against 129 of 142), with about 63 MB more memory and the same latency. But it answered 1 question, leaves dictated punctuation as words and makes numbered lists. | Real dictation shows those misses do not matter, or a new release lands. |
+| 2026-12-21 | [OpenWhispr Text Edit 0.8B](openwhispr-text-edit.md) | Adopted as the optional cleanup model in place of S1-mini, which was removed. Keeps list items (138 against 129 of 142), best on instructions and punctuation, 848 MB against 987 MB. About 23 ms slower at the median. Needs `--cache-ram 0` (2.3 GB without). AGPL-3.0. | Real dictation shows dropped or answered dictations, or a new version lands. |
 
 Method, test sets and scoring are in [methodology.md](methodology.md). Reusable export
 scripts are in [code/](code/).

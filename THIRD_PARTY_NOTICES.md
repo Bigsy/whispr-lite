@@ -69,13 +69,20 @@ the standalone binaries under the owned cleanup directory. Model files come from
 [unsloth/gemma-4-E2B-it-qat-GGUF](https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF);
 the upstream model terms apply to these separately downloaded assets.
 
-The optional cleanup model is S1-mini by Superwhisper, in its FreeFlow cleanup fine-tune.
-It is not bundled either: choosing it in Settings downloads the pinned revision of
-[ayushpatnaik/S1-mini-FreeFlow-cleanup-GGUF](https://huggingface.co/ayushpatnaik/S1-mini-FreeFlow-cleanup-GGUF).
-Its licence is Apache-2.0 with a clause that any use, distribution or integration must
-continue to identify the model as "S1-mini" by "Superwhisper"; Settings names it so. The
-request framing follows [FreeFlow](https://github.com/zachlatta/freeflow) (MIT), whose
-prompt text the model card reproduces; no FreeFlow source is copied.
+The optional cleanup model is OpenWhispr Text Edit 0.8B by [OpenWhispr](https://openwhispr.com),
+a fine-tune of [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache-2.0). It is not
+bundled either: choosing it in Settings downloads the unmodified, pinned revision of
+[OpenWhispr/openwhispr-text-edit-0.8b-GGUF](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF),
+which runs in the separate llama.cpp process. Its licence is
+[AGPL-3.0](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF/blob/main/LICENSE);
+OpenWhispr also offers commercial licences. The short request text (instruction, language and
+dictionary lines) matches the strings OpenWhispr publishes for this model.
+
+For evaluation only, the source also contains the published request prompts of
+[Stream-1 Mini](https://huggingface.co/whisperstream/stream-1-mini) by Whisperstream (Copyright 2026
+Lanreal Technologies Inc., Stream-1 Mini License: Apache-2.0 terms with an identification condition)
+and Muesli's [Qwen3.5-0.8B cleanup](https://huggingface.co/Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf)
+(Apache-2.0). Neither model is offered or downloaded by the app.
 
 ## ParakeetCore
 

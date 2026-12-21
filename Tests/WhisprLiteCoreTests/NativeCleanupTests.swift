@@ -81,7 +81,7 @@ import Darwin
             if [ "$1" = --version ]; then
               echo 'version: 0.6.0 (build \(number), commit abcdef01)'
             else
-              echo '--spec-type draft-mtp ngram-simple --spec-draft-n-max --spec-ngram-simple-size-n --spec-ngram-simple-size-m --swa-full --load-mode mmap+mlock --reasoning --temp --alias --host --port --no-webui --no-slots --no-context-shift --cors-origins --log-disable'
+              echo '--spec-type draft-mtp ngram-cache --spec-draft-n-max --cache-ram --swa-full --load-mode mmap+mlock --reasoning --temp --alias --host --port --no-webui --no-slots --no-context-shift --cors-origins --log-disable'
             fi
             """
             try Data(text.utf8).write(to: binary)
@@ -98,7 +98,7 @@ import Darwin
             let model = Data("synthetic small model".utf8)
             stack.models = [id: .init(name: "Synthetic Small", repository: "synthetic/small", revision: String(repeating: "b", count: 40),
                 artifacts: ["model": .init(file: "small.gguf", bytes: Int64(model.count), sha256: CleanupFiles.digest(model))],
-                alias: "synthetic-small", format: "s1-mini")]
+                alias: "synthetic-small", format: "openwhispr-text-edit")]
             try CleanupFiles.write(stack, to: kit.appendingPathComponent("Resources/cleanup-stack.json"))
             try model.write(to: directory.appendingPathComponent("small.gguf"))
         }
@@ -212,12 +212,14 @@ import Darwin
         #expect(throws: CleanupEngineFailure.self) { try fixture.service(model: "unknown") }
         #expect(try fixture.service().stack.model == nil)
         let service = try fixture.service(model: "small")
-        #expect(service.stack.alias == "synthetic-small" && service.stack.promptFormat == .s1Mini && service.stack.models == nil)
+        #expect(service.stack.alias == "synthetic-small" && service.stack.promptFormat == .openwhisprTextEdit && service.stack.models == nil)
         let arguments = try await service.verify()
         #expect(arguments[1...2] == ["-m", fixture.directory.appendingPathComponent("small.gguf").path])
         // No drafter: n-gram drafting from context instead of multi-token prediction.
         #expect(!arguments.contains("-md") && !arguments.contains("--swa-full") && !arguments.contains("draft-mtp"))
-        #expect(arguments.contains("ngram-simple"))
+        #expect(arguments.contains("ngram-cache"))
+        let cacheFlag = try #require(arguments.firstIndex(of: "--cache-ram"))
+        #expect(arguments[cacheFlag + 1] == "0")
         #expect(arguments.contains("mmap+mlock") && arguments.contains("synthetic-small"))
         try await service.prepare() // No curl: the model and runtime are already cached.
         // Nothing is recorded until an install succeeds.

@@ -54,11 +54,11 @@ import Foundation
             artifacts: ["model": .init(file: "model.gguf", bytes: 2000, sha256: digest), "drafter": .init(file: "draft.gguf", bytes: 300, sha256: digest)],
             llama_server: NativeCleanupTests.Fixture.block(11564), port: 11436, alias: "synthetic-cleanup")
         stack.models = ["small": .init(name: "Synthetic Small", repository: "synthetic/small", revision: String(repeating: "b", count: 40),
-            artifacts: ["model": .init(file: "small.gguf", bytes: 400, sha256: digest)], alias: "synthetic-small", format: "s1-mini")]
+            artifacts: ["model": .init(file: "small.gguf", bytes: 400, sha256: digest)], alias: "synthetic-small", format: "openwhispr-text-edit")]
         try CleanupFiles.write(stack, to: kit.appendingPathComponent("Resources/cleanup-stack.json"))
         let models = CleanupSetup.models(kit: kit)
         #expect(models == [.init(id: CleanupStack.defaultModel, name: "Gemma 4 E2B", alias: "synthetic-cleanup", format: .chat, modelBytes: 2300, downloadBytes: 2400),
-                           .init(id: "small", name: "Synthetic Small", alias: "synthetic-small", format: .s1Mini, modelBytes: 400, downloadBytes: 500)])
+                           .init(id: "small", name: "Synthetic Small", alias: "synthetic-small", format: .openwhisprTextEdit, modelBytes: 400, downloadBytes: 500)])
         #expect(models[0].followsInstructions && !models[1].followsInstructions)
 
         let agent = directory.appendingPathComponent("agent.plist"), service = directory.appendingPathComponent("Cleanup")

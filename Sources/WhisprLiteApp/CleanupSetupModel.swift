@@ -34,8 +34,8 @@ import WhisprLiteCore
         let model = CleanupSetupModel(previewModels: [
             .init(id: "gemma-4-e2b", name: "Gemma 4 E2B", alias: "gemma4-e2b-cleanup:latest", format: .chat,
                   modelBytes: 2_679_606_624, downloadBytes: 2_691_712_165),
-            .init(id: "s1-mini", name: "S1-mini by Superwhisper", alias: "s1-mini-cleanup:latest",
-                  format: .s1Mini, modelBytes: 381_565_696, downloadBytes: 398_473_507)])
+            .init(id: "openwhispr-text-edit-0.8b", name: "OpenWhispr Text Edit 0.8B", alias: "openwhispr-text-edit-cleanup:latest",
+                  format: .openwhisprTextEdit, modelBytes: 529_297_728, downloadBytes: 546_132_614)])
         model.phase = phase; model.fraction = fraction; model.text = text
         model.installedModel = model.models.first { $0.id == installed }
         return model

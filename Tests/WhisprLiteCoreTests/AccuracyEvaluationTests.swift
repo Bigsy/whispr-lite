@@ -42,6 +42,41 @@ private func instructionsCorpus() throws -> AccuracyCorpus {
     try JSONDecoder().decode(AccuracyCorpus.self,
         from: Data(contentsOf: evaluationRoot.appendingPathComponent("Resources/accuracy-instructions-v1.json")))
 }
+/// Synthetic list dictations: every item must survive cleanup, in order.
+private struct ListCase: Decodable {
+    let id: String
+    let category: String
+    let raw: String
+    let items: [String]
+    var absent: [String]? = nil
+}
+private struct ListCorpus: Decodable {
+    let schema: Int
+    let version: String
+    let provenance: String
+    let cases: [ListCase]
+}
+private func listCorpus() throws -> ListCorpus {
+    try JSONDecoder().decode(ListCorpus.self,
+        from: Data(contentsOf: evaluationRoot.appendingPathComponent("Tests/Fixtures/list-cases.json")))
+}
+/// For each item, whether its words appear as a run after the previous item found.
+private func keptItems(_ items: [String], in output: String) -> [Bool] {
+    let words = WordTokens.words(output)
+    var start = 0
+    return items.map { item in
+        let target = WordTokens.words(item)
+        guard !target.isEmpty, start + target.count <= words.count else { return false }
+        for index in start...(words.count - target.count) where Array(words[index..<(index + target.count)]) == target {
+            start = index + target.count
+            return true
+        }
+        return false
+    }
+}
+private func containsWords(_ phrase: String, in output: String) -> Bool {
+    keptItems([phrase], in: output) == [true]
+}
 /// The service under evaluation. Defaults to the bundled Gemma chat service.
 private func evaluationConfiguration(_ endpoint: LocalEndpoint, dictionary: String = "") throws -> CleanupConfiguration {
     var configuration = CleanupConfiguration(endpoint: endpoint, prompt: SettingsStore.defaultPrompt, dictionary: dictionary)
@@ -57,7 +92,8 @@ private func evaluationPromptSHA256() throws -> String {
     let prompt = switch format {
     case .chat: SettingsStore.defaultPrompt
     case .muesli: HTTPCleanup.muesliInstructions
-    case .s1Mini: HTTPCleanup.s1MiniInstructions
+    case .stream1Mini: HTTPCleanup.stream1MiniInstructions
+    case .openwhisprTextEdit: HTTPCleanup.openwhisprInstructions
     }
     return CleanupFiles.digest(Data(prompt.utf8))
 }
@@ -220,6 +256,58 @@ private func report(_ fields: [String: Any], name: String) throws {
                     "observations": observations], name: "accuracy-cleanup")
         try JSONReport.write(["synthetic_only": true, "cases": review],
             to: evaluationRoot.appendingPathComponent(".build/\(try reportName("accuracy-synthetic-review")).json"))
+    }
+
+    @Test func listItemMatchingIsOrderedAndWholeWord() {
+        #expect(keptItems(["milk", "eggs", "bread"], in: "We need milk, eggs and bread.") == [true, true, true])
+        #expect(keptItems(["milk", "eggs", "bread"], in: "We need milk and bread.") == [true, false, true])
+        #expect(keptItems(["red", "red", "blue"], in: "Red and blue.") == [true, false, true])
+        #expect(keptItems(["first aid kit"], in: "Pack a first-aid kit.") == [true])
+        #expect(!containsWords("jo", in: "Invite Jordan.") && containsWords("not edge", in: "But not Edge."))
+    }
+
+    @Test(.enabled(if: evaluationEnvironment["WHISPR_EVALUATE_LISTS"] == "1"))
+    func localCleanupKeepsListItems() async throws {
+        let corpus = try listCorpus()
+        let rounds = min(10, max(1, Int(evaluationEnvironment["WHISPR_EVALUATION_ROUNDS"] ?? "2") ?? 2))
+        let endpoint = try LocalEndpoint(evaluationEnvironment["WHISPR_CLEANUP_ENDPOINT"] ?? Preferences().cleanupEndpoint)
+        let configuration = try evaluationConfiguration(endpoint)
+        let cleanup = HTTPCleanup(configuration)
+        try await cleanup.checkReadiness()
+        try await cleanup.preparePrefix()
+        let pipeline = BatchPipeline(backend: FakeASRBackend(), cleanup: cleanup)
+        var observations: [[String: Any]] = [], review: [[String: Any]] = [], times: [Double] = []
+        var first: [String: String] = [:]
+        for round in 0..<rounds {
+            for fixture in corpus.cases {
+                var output = "", failure: String?
+                let time = await milliseconds {
+                    do { output = try await pipeline.finish(fixture.raw).cleaned }
+                    catch { failure = String(describing: error) }
+                }
+                let kept = keptItems(fixture.items, in: output)
+                let leftover = (fixture.absent ?? []).filter { containsWords($0, in: output) }
+                times.append(time)
+                observations.append(["case": fixture.id, "category": fixture.category, "round": round,
+                    "items": fixture.items.count, "kept": kept.filter { $0 }.count, "leftover": leftover.count,
+                    "failed": failure != nil, "same_as_round_0": round == 0 || first[fixture.id] == output, "ms": time])
+                if round == 0 {
+                    first[fixture.id] = output
+                    review.append(["case": fixture.id, "raw": fixture.raw, "output": output, "failure": failure ?? "",
+                        "dropped": zip(fixture.items, kept).filter { !$0.1 }.map(\.0), "leftover": leftover])
+                }
+            }
+        }
+        let firstRound = observations.filter { $0["round"] as? Int == 0 }
+        try report(["corpus": corpus.version, "rounds": rounds, "format": configuration.format.rawValue,
+                    "model": configuration.model, "mode": "sequential-synthetic-list-cleanup",
+                    "corpus_sha256": CleanupFiles.digest(try Data(contentsOf: evaluationRoot.appendingPathComponent("Tests/Fixtures/list-cases.json"))),
+                    "items": firstRound.reduce(0) { $0 + ($1["items"] as! Int) },
+                    "kept": firstRound.reduce(0) { $0 + ($1["kept"] as! Int) },
+                    "cases_with_drops": firstRound.filter { ($0["kept"] as! Int) < ($0["items"] as! Int) }.count,
+                    "latency": percentiles(times), "observations": observations], name: "accuracy-lists")
+        try JSONReport.write(["synthetic_only": true, "cases": review],
+            to: evaluationRoot.appendingPathComponent(".build/\(try reportName("accuracy-lists-review")).json"))
     }
 
     @Test(.enabled(if: evaluationEnvironment["WHISPR_BENCHMARK_SEAMS"] == "1"))

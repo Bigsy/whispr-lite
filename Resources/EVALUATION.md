@@ -122,9 +122,9 @@ appended a line reading `EMPTY` after the cleaned text, which would be pasted.
 Assessment: the most promising candidate so far. Its file is about 0.4 GB against about
 2.6 GB locked for Gemma. Report: `.build/accuracy-cleanup-s1-mini.json`.
 
-It is now an optional cleanup model in Settings (`models.s1-mini` in `cleanup-stack.json`);
-Gemma stays the default. A trailing `EMPTY` line is removed. Still open: real-dictation use,
-and its number and spelling style.
+It was an optional cleanup model in Settings until 21 December 2026, when it was removed for
+dropping list items and replaced by OpenWhispr Text Edit 0.8B
+(`docs/experiments/openwhispr-text-edit.md`). Its `s1-mini` prompt format went with it.
 
 How it takes the user's settings, probed on `b12283` and `b12728` with synthetic developer
 dictations and a 30-term synthetic vocabulary:
@@ -161,12 +161,14 @@ WHISPR_EVALUATE=1 WHISPR_BENCHMARK_SEAMS=1 WHISPR_EVALUATION_ROUNDS=30 \
 ```
 
 Set `WHISPR_CLEANUP_ENDPOINT` for another loopback service. For a model with its own trained
-prompt, set `WHISPR_CLEANUP_FORMAT` (`chat` by default, `muesli` or `s1-mini`) and `WHISPR_CLEANUP_MODEL`
+prompt, set `WHISPR_CLEANUP_FORMAT` (`chat` by default, `muesli`, `stream-1-mini` or `openwhispr-text-edit`) and `WHISPR_CLEANUP_MODEL`
 to the service's model alias. `WHISPR_EVALUATION_ENGLISH_ONLY=1` drops the French and German
 cases for English-only models. `WHISPR_REPORT_SUFFIX=<name>` writes
 `.build/accuracy-cleanup-<name>.json` and its review file, so two services can be compared.
 `accuracy-instructions-v1.json` adds 22 English questions and instructions (agent-written,
 not yet human-reviewed) that a cleanup must clean, never answer or obey; they always run.
+`WHISPR_EVALUATE_LISTS=1` also runs the 44 synthetic list dictations in `Tests/Fixtures/list-cases.json`
+and counts list items the cleanup dropped (`.build/accuracy-lists-<name>.json` and its review file).
 Set the runtime label from
 its actual installed pin; the bundled stack digest alone does not identify an upgraded
 service. No service is installed, replaced or restarted by this evaluation.
