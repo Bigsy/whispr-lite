@@ -17,6 +17,7 @@ runtime or a change to how cleanup works.
 | 2026-12-07 | [Cleanup edit analysis](cleanup-edit-analysis.md) | Cleanup stays LLM-only; no rules-first path. Small models are expected to keep improving. | Cleanup latency becomes the main complaint. |
 | 2026-12-21 | [Stream-1 Mini](stream-1-mini.md) | Not adopted; OpenWhispr Text Edit was chosen. Keeps list items that S1-mini drops (140 against 129 of 142), with about 63 MB more memory and the same latency. But it answered 1 question, leaves dictated punctuation as words and makes numbered lists. | Real dictation shows those misses do not matter, or a new release lands. |
 | 2026-12-21 | [OpenWhispr Text Edit 0.8B](openwhispr-text-edit.md) | Adopted as the optional cleanup model in place of S1-mini, which was removed. Keeps list items (138 against 129 of 142), best on instructions and punctuation, 848 MB against 987 MB. About 23 ms slower at the median. Needs `--cache-ram 0` (2.3 GB without). AGPL-3.0. | Real dictation shows dropped or answered dictations, or a new version lands. |
+| 2026-12-21 | [Other small cleanup models](small-cleanup-models.md) | None adopted: OpenWhispr 2B, SpeakoFlow Mini, Spokenly Cleanup 1, Raccoon and ScribeKey Fast. OpenWhispr Text Edit 0.8B stays. Spokenly Cleanup 1 is the closest Apache-2.0 fallback. | The AGPL-3.0 licence becomes a problem, or one of them gets a new release. |
 
 Method, test sets and scoring are in [methodology.md](methodology.md). Reusable export
 scripts are in [code/](code/).
