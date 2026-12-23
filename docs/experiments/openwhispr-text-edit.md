@@ -58,6 +58,27 @@ OpenWhispr's 6.
 - `ngram-cache` with up to 32 draft tokens, as the model card recommends, gave 66 and 178 ms, with
   identical outputs.
 
+**Speculation sweep, 2026-12-23** (same Mac and llama.cpp b13098, test port, 110 synthetic inputs of
+which 7 were already clean, a synthetic dictionary, 2 timed rounds, server requests only). Every
+setting gave byte-identical output.
+
+| Server option | p50 | p90 | p95 | Clean text p50 | Draft acceptance |
+|---|---|---|---|---|---|
+| none (1 round) | 81 ms | 198 ms | 262 ms | 134 ms | |
+| **`ngram-cache`, 32 draft tokens (shipped, first and last run)** | **63 ms** | **128 ms** | **140 ms** | **68 to 69 ms** | 64% |
+| `ngram-cache`, 8, 16, 24, 48 or 64 draft tokens | 63 ms | 127 to 131 ms | 139 to 141 ms | 68 to 70 ms | 64% |
+| `ngram-cache`, minimum 2 or 4 draft tokens | 64 ms | 127 to 131 ms | 140 to 143 ms | 68 ms | 64% |
+| `ngram-simple` n=2, m=16 | 71 ms | 136 ms | 191 ms | 83 ms | 41% |
+| `ngram-simple` n=2, m=32 | 72 ms | 166 ms | 222 ms | 87 ms | 27% |
+| `ngram-simple` n=3, m=16 | 73 ms | 153 ms | 189 ms | 88 ms | 41% |
+| `ngram-simple` n=3, m=32 | 74 ms | 170 ms | 230 ms | 92 ms | 27% |
+| `ngram-simple` and `ngram-cache` together | 71 ms | 146 ms | 185 ms | 91 ms | 37% |
+
+A smaller physical batch (`-ub 256`) and fewer context checkpoints (`-ctxcp 4`) changed nothing, and
+b12728 (1 round) was within 2 ms at the median. The fixed prompt prefix is reused between requests
+(median 89 tokens cached, 34 processed), so this hybrid model does not re-read its instructions. The
+shipped flags stay.
+
 ## Decision
 
 Adopted 2026-12-21 as the optional cleanup model, replacing S1-mini, which was removed. Gemma
