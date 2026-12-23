@@ -20,7 +20,9 @@ Identity requires PID, process launch time, bundle ID and an upstream item ident
 Some players refresh the opaque item identifier after Pause. An identifier refresh keeps
 ownership when the same player/process and bounded title, artist/album and positive finite
 duration still match. Actual metadata changes invalidate ownership even if an opaque ID
-is reused. Missing/invalid metadata retains the strict opaque-ID check. Comparison values
+is reused. With missing/invalid metadata, a new opaque ID from the same player process counts
+as that refresh until one second after the pause is confirmed; later the opaque-ID check is
+strict. Comparison values
 stay in helper RAM; title/artist/album are each bounded to 1024 characters and stripped
 from every protocol reply. Debug mode records only `itemIdentifierRefreshed`, never values.
 Missing/ambiguous identities skip control. Control also requires evidence that the notification

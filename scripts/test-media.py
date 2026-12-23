@@ -90,7 +90,7 @@ class LeaseTests(unittest.TestCase):
         for key, value, reason in [('item', 'new.tab', 'itemChanged'), ('pid', 99, 'playerChanged'),
                                    ('lifetime', 2, 'playerRestarted'), ('bundle', 'new.player', 'playerChanged')]:
             with self.subTest(key=key):
-                b = self.broker()
+                b = self.broker(WHISPR_TEST_SETTLE_MS='0')
                 if key != 'item': b.send('testState', state=dict(metadata=TRACK))
                 b.send('begin'); b.wait('paused')
                 b.send('testState', state={key: value})
@@ -141,7 +141,7 @@ class LeaseTests(unittest.TestCase):
                          {**TRACK, 'duration': 0}, {**TRACK, 'duration': 'invalid'},
                          {**TRACK, 'artist': '', 'album': ''}]:
             with self.subTest(metadata=metadata):
-                b = self.broker()
+                b = self.broker(WHISPR_TEST_SETTLE_MS='0')
                 b.send('testState', state=dict(metadata=metadata))
                 b.send('begin'); b.wait('paused')
                 b.send('testState', state=dict(item='different.identifier'))
@@ -159,6 +159,31 @@ class LeaseTests(unittest.TestCase):
                 b.send('end'); b.wait('released'); b.wait('resumed')
                 self.assertEqual(b.commands, [1, 0])
 
+    def test_identifier_minted_just_after_confirmed_pause_still_resumes(self):
+        # The same refresh, but the new ID arrives after the paused state was already reported.
+        for metadata in [None, {**TRACK, 'artist': '', 'album': ''}]:
+            with self.subTest(metadata=metadata):
+                b = self.broker()
+                b.send('testState', state=dict(metadata=metadata))
+                b.send('begin'); b.wait('paused')
+                b.send('testState', state=dict(item='minted.after.pause'))
+                self.assertEqual(b.wait('snapshot')['reason'], 'itemIdentifierRefreshed')
+                b.send('end'); b.wait('released'); b.wait('resumed')
+                self.assertEqual(b.commands, [1, 0])
+
+    def test_real_changes_while_the_pause_settles_still_invalidate(self):
+        for change, reason in [(dict(item='new', metadata={**TRACK, 'title': 'Changed title'}), 'itemChanged'),
+                               (dict(item='new', pid=99), 'playerChanged'),
+                               (dict(item='new', playing=True), 'externalPlayback')]:
+            with self.subTest(reason=reason):
+                b = self.broker()
+                b.send('testState', state=dict(metadata=TRACK))
+                b.send('begin'); b.wait('paused')
+                b.send('testState', state=change)
+                self.assertEqual(b.wait('skipped')['reason'], reason)
+                b.send('end'); self.assertEqual(b.wait('skipped')['reason'], 'noLease')
+                self.assertEqual(b.commands, [1])
+
     def test_contradicting_track_at_pause_still_invalidates(self):
         b = self.broker(WHISPR_TEST_PAUSE_ITEM='other.item', WHISPR_TEST_PAUSE_TITLE='Different synthetic title')
         b.send('testState', state=dict(metadata=TRACK))
@@ -167,7 +192,7 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(b.commands, [1])
 
     def test_debug_off_omits_diagnostic_reason_and_invalidation_event(self):
-        b = self.broker(WHISPR_DEBUG_DIAGNOSTICS='0')
+        b = self.broker(WHISPR_DEBUG_DIAGNOSTICS='0', WHISPR_TEST_SETTLE_MS='0')
         b.send('begin'); b.wait('paused')
         b.send('testState', state=dict(item='new.track'))
         request = b.send('end')

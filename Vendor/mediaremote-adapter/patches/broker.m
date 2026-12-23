@@ -111,12 +111,21 @@ static NSString *identityFailure(NSDictionary *a, NSDictionary *b) {
     return nil;
 }
 /// Chrome reports our Pause and a new opaque item ID in the same update, often with no
-/// artist/album/duration to compare. Until the pause is confirmed, the same player process
-/// with no contradicting track metadata is that refresh. Once confirmed, changes stay strict.
+/// artist/album/duration to compare. The new ID can also arrive just after the pause is
+/// confirmed (2 to 533 ms later in real use). Until the pause has settled, the same player
+/// process with no contradicting track metadata is that refresh. After that, changes are strict.
+static BOOL pauseSettling(NSDictionary *owned) {
+    NSTimeInterval window = 1;
+#ifdef WHISPR_BROKER_TEST
+    if (getenv("WHISPR_TEST_SETTLE_MS")) window = atoi(getenv("WHISPR_TEST_SETTLE_MS")) / 1000.0;
+#endif
+    NSNumber *confirmedAt = owned[@"confirmedAt"];
+    return !confirmedAt || NSProcessInfo.processInfo.systemUptime - confirmedAt.doubleValue < window;
+}
 static BOOL pauseRefresh(NSDictionary *owned, NSDictionary *next) {
     NSDictionary *a = owned[@"identity"];
     NSDictionary *before = a[@"trackIdentity"], *after = next[@"trackIdentity"];
-    return ![owned[@"confirmed"] boolValue] && [identityFailure(a, next) isEqual:@"itemChanged"] &&
+    return pauseSettling(owned) && [identityFailure(a, next) isEqual:@"itemChanged"] &&
         ![a[@"item"] isEqual:next[@"item"]] && !(before && after && !sameTrack(before, after));
 }
 static void invalidateLease(NSString *reason) {
@@ -136,7 +145,10 @@ static void acceptState(NSDictionary *next) {
                 if (diagnosticsEnabled) replyReason(@"snapshot", lease, state, @"itemIdentifierRefreshed");
             }
             if (![state[@"playing"] boolValue]) {
-                if (![lease[@"confirmed"] boolValue]) { lease[@"confirmed"] = @YES; reply(@"paused", lease, state); }
+                if (![lease[@"confirmed"] boolValue]) {
+                    lease[@"confirmed"] = @YES; lease[@"confirmedAt"] = @(NSProcessInfo.processInfo.systemUptime);
+                    reply(@"paused", lease, state);
+                }
             }
             else if ([lease[@"confirmed"] boolValue]) { invalidateLease(@"externalPlayback"); }
         }
