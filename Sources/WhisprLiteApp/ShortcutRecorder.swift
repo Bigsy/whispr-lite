@@ -47,18 +47,21 @@ import WhisprLiteCore
     let recorded: (HotkeyConfiguration) -> Void
     let cancelled: () -> Void
     @State private var error = ""
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Record push-to-talk shortcut").font(.title2.weight(.semibold))
-            Text("Press and release a key or key combination. You can use Left or Right Control on its own.")
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
-                Image(systemName: "keyboard").font(.title)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Record push-to-talk shortcut").font(.title2.weight(.semibold))
+                Text("Press and release a key or key combination. You can use Left or Right Control on its own.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: 10) {
+                Image(systemName: error.isEmpty ? "keyboard" : "exclamationmark.triangle.fill").font(.system(size: 30))
+                    .foregroundStyle(error.isEmpty ? AnyShapeStyle(Brand.speech(colorScheme)) : AnyShapeStyle(.orange))
                 Text(error.isEmpty ? "Listening for your shortcut…" : error)
-                    .foregroundStyle(error.isEmpty ? Color.secondary : Color.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                    .foregroundStyle(error.isEmpty ? Color.primary : Color.orange)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }.padding(18).frame(maxWidth: .infinity, minHeight: 104).settingsCard()
             if captureEvents {
                 ShortcutEventCapture { result in
                     switch result {
@@ -69,7 +72,7 @@ import WhisprLiteCore
                 }.frame(height: 1)
             }
             HStack {
-                Text("Escape cancels. Changes apply when saved.").font(.caption).foregroundStyle(.secondary)
+                Text("Escape cancels. Changes apply when saved.").settingsCaption()
                 Spacer()
                 Button("Cancel", action: cancelled).keyboardShortcut(.cancelAction).buttonStyle(.bordered)
             }

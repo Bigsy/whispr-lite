@@ -37,6 +37,14 @@ public struct DictionaryEntries: Equatable, Sendable {
         return nil
     }
 
+    /// The two halves of a correction entry; nil for a plain word or a malformed entry.
+    public static func correction(_ entry: String) -> (spoken: String, written: String)? {
+        let parts = entry.components(separatedBy: entry.contains("=>") ? "=>" : ">")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
+        return (parts[0], parts[1])
+    }
+
     private static func parse(_ text: String) -> [String] {
         text.components(separatedBy: .newlines).flatMap { line -> [String] in
             let arrows = line.filter { $0 == ">" }.count

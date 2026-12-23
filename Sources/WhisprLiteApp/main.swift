@@ -5,7 +5,7 @@ import AVFoundation
 @preconcurrency import ApplicationServices
 import WhisprLiteCore
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     let appStatus = AppStatus()
     let appUpdater = AppUpdater()
     private lazy var controller = DictationController(status: appStatus)
@@ -17,6 +17,8 @@ import WhisprLiteCore
     private var statusMenuItem: NSMenuItem?
     private var statusMirror: AnyCancellable?
     private var copyMenuItem: NSMenuItem?
+    private var permissionMenuItems: [(item: NSMenuItem, granted: KeyPath<PermissionStatus, Bool>)] = []
+    private let settingsTabs = SettingsTabs()
     var settingsWindow: NSWindow?
     private var observers: [NSObjectProtocol] = []
     private static let shutdownGrace: Duration = .milliseconds(700)
@@ -68,22 +70,43 @@ import WhisprLiteCore
         // Published before the change lands, so read the new value, not appStatus.
         statusMirror = appStatus.$snapshot.sink { [weak self] snapshot in
             self?.statusMenuItem?.title = snapshot.text
+            self?.statusMenuItem?.image = Self.statusImage(snapshot.readiness)
             self?.item?.button?.toolTip = "Whispr Lite: \(snapshot.text)"
         }
         menu.addItem(statusEntry)
-        let copyEntry = NSMenuItem(title: "Copy last result", action: #selector(copyResult), keyEquivalent: "")
-        copyEntry.target = self
-        copyMenuItem = copyEntry
-        menu.addItem(copyEntry)
-        for (title, action) in [("Settings…", #selector(showSettings)), ("Check for Updates…", #selector(checkForUpdates)),
-                                ("Check readiness", #selector(retry)),
-                                ("Microphone permission", #selector(requestMicrophone)),
-                                ("Accessibility permission", #selector(requestAccessibility)),
-                                ("Quit", #selector(quit))] {
-            let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            entry.target = self; menu.addItem(entry)
+        // macOS 27 hides menu images by default; this one shows whether dictation is ready.
+        #if compiler(>=6.4)
+        if #available(macOS 27.0, *) { statusEntry.preferredImageVisibility = .visible }
+        #endif
+        @discardableResult func add(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+            let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            entry.target = self
+            menu.addItem(entry)
+            return entry
         }
+        permissionMenuItems = [
+            (add("Microphone permission", #selector(requestMicrophone)), \.microphone),
+            (add("Accessibility permission", #selector(requestAccessibility)), \.accessibility)
+        ]
+        add("Check readiness", #selector(retry))
+        menu.addItem(.separator())
+        copyMenuItem = add("Copy last result", #selector(copyResult))
+        menu.addItem(.separator())
+        add("Settings…", #selector(showSettings), key: ",")
+        add("Check for Updates…", #selector(checkForUpdates))
+        menu.addItem(.separator())
+        add("Quit", #selector(quit), key: "q")
+        menu.delegate = self
         item.menu = menu
+    }
+    /// The permission items appear only while there is something to grant.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let permissions = PermissionStatus.current
+        for entry in permissionMenuItems { entry.item.isHidden = permissions[keyPath: entry.granted] }
+    }
+    private static func statusImage(_ readiness: SetupReadiness) -> NSImage? {
+        NSImage(systemSymbolName: readiness.symbolName, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [.white, NSColor(readiness.color)]))
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem === copyMenuItem { return controller.canCopyResult }
@@ -159,6 +182,7 @@ import WhisprLiteCore
         controller.publishFailureFlags()
         controller.recordings?.refreshStorage()
         if settingsWindow?.isVisible != true {
+            settingsTabs.show(.general)
             let actions = SettingsActions(
                 checkReadiness: { [weak self] in self?.retry() },
                 beginShortcutRecording: { [weak self] in self?.controller.beginShortcutRecording() },
@@ -173,7 +197,7 @@ import WhisprLiteCore
                 downloadSpeechModel: { [weak self] in self?.controller.downloadSpeechModel() },
                 permissions: { PermissionStatus.current })
             let view = SettingsView(store: store, status: appStatus, engine: cleanupEngine, setup: cleanupSetup, actions: actions,
-                updater: appUpdater,
+                updater: appUpdater, tabs: settingsTabs,
                 onHeightChange: { [weak self] in self?.fitSettings(height: $0) },
                 saved: { [weak self] in self?.controller.configure() })
             let host = NSHostingView(rootView: view)
@@ -181,7 +205,7 @@ import WhisprLiteCore
                 host.sizingOptions = []
                 window.contentView = host
             } else {
-                let window = Self.makeSettingsWindow(host)
+                let window = Self.makeSettingsWindow(host, tabs: settingsTabs)
                 settingsWindow = window
                 window.center()
             }
@@ -190,25 +214,24 @@ import WhisprLiteCore
         NSApp.activate(ignoringOtherApps: true); settingsWindow?.makeKeyAndOrderFront(nil)
     }
     /// Not user-resizable: the height follows the selected page via fitSettings(height:).
-    static func makeSettingsWindow<Content: View>(_ host: NSHostingView<Content>) -> NSWindow {
+    static func makeSettingsWindow<Content: View>(_ host: NSHostingView<Content>, tabs: SettingsTabs) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: SettingsView.width, height: 640),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         host.sizingOptions = []
         window.title = "Whispr Lite Settings"; window.contentView = host
+        tabs.attach(to: window)
         window.isReleasedWhenClosed = false
         return window
     }
-    /// The settings page's natural height, kept for the UI preview command.
-    var preferredSettingsHeight: CGFloat = 0
     /// Sizes the settings window to the page with its top edge fixed. A page taller than the
     /// screen is capped and scrolls instead.
     func fitSettings(height: CGFloat) {
-        preferredSettingsHeight = height.rounded(.up)
+        let preferred = height.rounded(.up)
         guard let window = settingsWindow else { return }
         let content = window.contentRect(forFrameRect: window.frame)
         let visible = (window.screen ?? NSScreen.main)?.visibleFrame
         let titlebar = window.frame.height - content.height
-        let target = min(preferredSettingsHeight, visible.map { $0.height - titlebar } ?? preferredSettingsHeight)
+        let target = min(preferred, visible.map { $0.height - titlebar } ?? preferred)
         guard abs(target - content.height) >= 1 else { return }
         var frame = window.frameRect(forContentRect: NSRect(x: content.minX, y: content.maxY - target, width: content.width, height: target))
         if let visible, frame.minY < visible.minY { frame.origin.y = visible.minY }

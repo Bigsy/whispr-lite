@@ -43,6 +43,17 @@ import Testing
         #expect(DictionaryCorrections(reloaded.text).apply(to: "FABRICAM") == "Fabrikam")
     }
 
+    @Test func correctionsSplitForDisplayAndOtherEntriesDoNot() {
+        for entry in ["num pie > NumPy", "num pie => NumPy", "num pie>NumPy"] {
+            let correction = DictionaryEntries.correction(entry)
+            #expect(correction?.spoken == "num pie")
+            #expect(correction?.written == "NumPy")
+        }
+        for entry in ["Parakeet", "broken >", "> empty", "a > b > c"] {
+            #expect(DictionaryEntries.correction(entry) == nil)
+        }
+    }
+
     @Test func malformedExistingEntriesArePreservedButNewOnesAreRejected() {
         let broken = "broken >\n> empty\na > b > c"
         #expect(DictionaryEntries(broken).entries.count == 3)

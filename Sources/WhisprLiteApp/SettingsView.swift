@@ -44,11 +44,15 @@ private final class SettingsSectionHeights {
     @ObservedObject var setup: CleanupSetupModel
     let actions: SettingsActions
     let updater: AppUpdater?
+    @ObservedObject var tabs: SettingsTabs
     let onHeightChange: (CGFloat) -> Void
     let saved: () -> Void
     private let enumerateMicrophones: Bool
-    @State private var page: SettingsPage
     @State private var preferences: Preferences
+    /// The store's preferences as last seen here, to tell whether there is anything to save.
+    @State private var savedPreferences: Preferences
+    @State private var justSaved = false
+    @State private var scrolled = false
     @State private var instructions: String
     @State private var dictionary: DictionaryEntries
     @State private var instructionsUnreadable: Bool
@@ -72,17 +76,17 @@ private final class SettingsSectionHeights {
 
     init(store: SettingsStore, status: AppStatus, engine: CleanupEngineModel, setup: CleanupSetupModel, actions: SettingsActions,
          updater: AppUpdater? = nil,
-         page: SettingsPage = .general,
+         tabs: SettingsTabs,
          enumerateMicrophones: Bool = true, onHeightChange: @escaping (CGFloat) -> Void,
          saved: @escaping () -> Void) {
         self.store = store; self.status = status; self.engine = engine; self.setup = setup; self.actions = actions
-        self.updater = updater
+        self.updater = updater; self.tabs = tabs
         _permissions = State(initialValue: actions.permissions())
         self.onHeightChange = onHeightChange
         self.saved = saved; self.enumerateMicrophones = enumerateMicrophones
-        _page = State(initialValue: page)
         _cleanupModel = State(initialValue: setup.installedModel?.id ?? setup.models.first?.id ?? "")
         _preferences = State(initialValue: store.preferences)
+        _savedPreferences = State(initialValue: store.preferences)
         let loadedInstructions = Self.loadPrivateText(.instructions, fallback: "", store: store)
         let loadedDictionary = Self.loadPrivateText(.dictionary, fallback: "", store: store)
         _instructions = State(initialValue: loadedInstructions.text)
@@ -100,19 +104,20 @@ private final class SettingsSectionHeights {
     var body: some View {
         VStack(spacing: 0) {
             header
-                .overlay(alignment: .bottom) { Divider() }
+                .overlay(alignment: .bottom) { Divider().opacity(scrolled ? 1 : 0) }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
                     sectionHeights.header = $0; fitWindow()
                 }
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    switch page {
+                VStack(alignment: .leading, spacing: 15) {
+                    switch tabs.page {
                     case .general: general
                     case .cleanup: cleanup
                     case .advanced: advanced
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
+                .onGeometryChange(for: Bool.self, of: { $0.frame(in: .scrollView).minY < -1 }) { scrolled = $0 }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
                     sectionHeights.content = $0; fitWindow()
                 }
@@ -152,32 +157,34 @@ private final class SettingsSectionHeights {
     }
 
     private var header: some View {
-        VStack(spacing: 14) {
-            Picker("Settings page", selection: $page) {
-                ForEach(SettingsPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden().frame(width: 330)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: status.snapshot.readiness == .ready ? "checkmark.circle.fill"
-                          : status.snapshot.readiness == .preparing ? "hourglass" : "exclamationmark.circle.fill")
-                        .foregroundStyle(status.snapshot.readiness == .ready ? Color.green : Color.orange).font(.title3)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(status.snapshot.text).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        if !status.snapshot.detail.isEmpty {
-                            Text(status.snapshot.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Check readiness", action: actions.checkReadiness)
-                        .disabled(status.snapshot.readiness == .preparing)
-                }
-                if showsSetup {
-                    Divider()
-                    setupSteps
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                StatusBadge(readiness: status.snapshot.readiness)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(status.snapshot.text).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    if !status.snapshot.detail.isEmpty {
+                        Text(status.snapshot.detail).settingsCaption()
+                    } else if status.snapshot.readiness == .ready {
+                        // The saved shortcut is the one that works now, not an unsaved choice below.
+                        HStack(spacing: 5) {
+                            Text("Hold")
+                            Keycaps(shortcut: ShortcutLabel.name(savedPreferences.hotkey))
+                            Text("while you speak, then release.")
+                        }.settingsCaption()
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button("Check readiness", action: actions.checkReadiness)
+                    .disabled(status.snapshot.readiness == .preparing)
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-        }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 14)
+            if showsSetup {
+                Divider()
+                setupSteps
+            }
+        }
+        .padding(12)
+        .background(headerTint, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.08)))
+        .padding(.horizontal, 20).padding(.vertical, 12)
         .alert(switchingCleanupModel ? "Switch the cleanup model?" : "Install the cleanup service?", isPresented: $confirmingCleanupInstall) {
             Button(switchingCleanupModel ? "Switch" : "Install") { setup.install(model: selectedCleanupModel?.id) }
             Button("Cancel", role: .cancel) {}
@@ -188,6 +195,15 @@ private final class SettingsSectionHeights {
                 Text("Downloads any missing cleanup files (up to \(cleanupDownloadSize ?? "the model and llama.cpp")) from Hugging Face and GitHub and checks every file against a pinned checksum. Existing models are reused. It then adds “Whispr Lite Cleanup” to your login items so cleanup is ready whenever you log in. Your dictation stays on this Mac.")
             }
         }
+    }
+
+    private var headerTint: LinearGradient {
+        let colors: [Color] = switch status.snapshot.readiness {
+        case .ready: [Brand.indigo.opacity(0.20), Brand.orchid.opacity(0.12)]
+        case .preparing: [Color.primary.opacity(0.05), Color.primary.opacity(0.05)]
+        case .needsAttention: [Color.orange.opacity(0.14), Color.orange.opacity(0.07)]
+        }
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     // MARK: Setup steps
@@ -260,7 +276,10 @@ private final class SettingsSectionHeights {
             setupStep(title, .done, saved.backend == .parakeet ? "\(model), on this Mac." : "\(model) is responding.")
         case .missing:
             setupStep(title, .attention, "\(model) is not downloaded yet\(size.map { " (\($0))" } ?? ""). It downloads once, then runs on this Mac.") {
-                Button("Download") { preferences.allowASRDownloads = true; actions.downloadSpeechModel() }
+                Button("Download") {
+                    preferences.allowASRDownloads = true; actions.downloadSpeechModel()
+                    savedPreferences = store.preferences
+                }
             }
         case let .failed(message):
             setupStep(title, .attention, message)
@@ -311,7 +330,7 @@ private final class SettingsSectionHeights {
     }
     private func setupStep<Controls: View>(_ title: String, _ mark: StepMark, _ caption: String, fraction: Double? = nil,
                                            @ViewBuilder controls: () -> Controls) -> some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
             Group {
                 switch mark {
                 case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -320,11 +339,11 @@ private final class SettingsSectionHeights {
                 case .waiting: Image(systemName: "circle.dashed").foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 18, height: 18)
+            .frame(width: StatusBadge.size, height: 18)
             .accessibilityLabel(mark.label)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.callout)
-                Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title)
+                Text(caption).settingsCaption()
                 if let fraction { ProgressView(value: fraction).progressViewStyle(.linear).controlSize(.small) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8, content: controls)
@@ -334,12 +353,25 @@ private final class SettingsSectionHeights {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if error.isEmpty { Text("Changes apply when saved.").font(.caption).foregroundStyle(.secondary) }
-            else { Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if !error.isEmpty {
+                Label(error, systemImage: "exclamationmark.circle.fill").font(.subheadline).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if hasUnsavedChanges {
+                Label { Text("Unsaved changes") } icon: { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(.orange) }
+                    .settingsCaption()
+            } else if justSaved {
+                Label { Text("Saved") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    .settingsCaption()
+            } else {
+                Text("Changes apply when saved.").settingsCaption()
+            }
             Spacer(minLength: 12)
-            Button("Save settings", action: save).keyboardShortcut("s", modifiers: .command)
+            // Always enabled: saving again also retries after a storage error.
+            let button = Button("Save settings", action: save).keyboardShortcut("s", modifiers: .command)
+            if hasUnsavedChanges { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
         }.padding(.horizontal, 20).padding(.vertical, 12)
     }
+    private var hasUnsavedChanges: Bool { preferences != savedPreferences || instructionsEdited || dictionaryEdited }
 
     private var general: some View {
         Group {
@@ -387,11 +419,11 @@ private final class SettingsSectionHeights {
                         if !preferences.microphoneUID.isEmpty && !microphones.contains(where: { $0.id == preferences.microphoneUID }) {
                             Text(saved?.name ?? "Saved microphone: currently unavailable").tag(preferences.microphoneUID)
                         }
-                    }.labelsHidden().frame(maxWidth: 260)
+                    }.labelsHidden().frame(maxWidth: 260, alignment: .trailing)
                 }
             }
             section("While recording") {
-                toggleRow("Keep the microphone ready", "Turn on if the start of your first word gets cut; some microphones take longer to start. Keeps the microphone running between dictations, which uses more power, keeps the microphone indicator on and stops your Mac going to sleep by itself.",
+                toggleRow("Keep the microphone ready", "Turn on if the start of your first word gets cut. The microphone stays on between dictations: this uses more power, keeps its indicator on and stops your Mac sleeping by itself.",
                           isOn: $preferences.warmCapture)
                 Divider()
                 toggleRow("Show audio activity", "A small wave in the listening pill follows your microphone level.", isOn: $preferences.showAudioActivity)
@@ -400,10 +432,10 @@ private final class SettingsSectionHeights {
                           : "Playback resumes only if this recording paused it.", isOn: $preferences.pauseMedia)
             }
             section("Permissions") {
-                row("Grant access", permissions.microphone && permissions.accessibility
-                    ? "All granted." : "Needed to record and insert text.") {
-                    permissionButton("Microphone…", granted: permissions.microphone, action: actions.requestMicrophone)
-                    permissionButton("Accessibility…", granted: permissions.accessibility, action: actions.requestAccessibility)
+                row("Record and insert text", permissions.microphone && permissions.accessibility
+                    ? "All granted." : "Both are needed before you can dictate.") {
+                    permission("Microphone", granted: permissions.microphone, request: actions.requestMicrophone)
+                    permission("Accessibility", granted: permissions.accessibility, request: actions.requestAccessibility)
                 }
             }
             if let updater {
@@ -415,10 +447,8 @@ private final class SettingsSectionHeights {
     private var cleanup: some View {
         Group {
             section("Transcription") {
-                row("Clean up dictation", "Tidy punctuation and self-corrections with the local cleanup model. Turn off to insert the speech model's raw transcript.") {
-                    Toggle("Clean up dictation", isOn: $preferences.cleanupEnabled)
-                        .labelsHidden().toggleStyle(.checkbox).controlSize(.small)
-                }
+                toggleRow("Clean up dictation", "Tidies punctuation and self-corrections on this Mac. Turn off to insert the raw transcript.",
+                          isOn: $preferences.cleanupEnabled)
                 Divider()
                 toggleRow("Use raw transcription if cleanup is unavailable", "Keep dictating during cleanup outages. Raw transcription is labelled, and cleanup retries on the next dictation. A slow service can still take up to the cleanup deadline.",
                           isOn: $preferences.allowRawTranscription)
@@ -442,7 +472,7 @@ private final class SettingsSectionHeights {
             editorSection("Additional instructions", setup.installedModel?.followsInstructions == false
                           ? "Not used by \(setup.installedModel?.name ?? "this model"), which follows its own fixed prompt. Add terms to the dictionary instead."
                           : "Added to the built-in cleanup prompt. Keep it to a short line about your work or terminology.",
-                          text: $instructions, height: $instructionsHeight) { EmptyView() }
+                          placeholder: "For example: I write about Swift and Kubernetes.", text: $instructions, height: $instructionsHeight) { EmptyView() }
             if instructionsUnreadable {
                 warning("Saved instructions could not be read. The editor is blank; Save preserves the file until you edit it.")
             }
@@ -451,7 +481,7 @@ private final class SettingsSectionHeights {
                 warning("Saved dictionary could not be read. The list is empty; Save preserves the file until you add an entry.")
             }
             section("Dictation history") {
-                toggleRow("Keep dictation history on this Mac", "Saves each transcript and its cleaned text in a private file on this Mac, so a better local cleanup model can be trained on your own dictation. Never uploaded or shared. History excludes audio and cancelled dictations.",
+                toggleRow("Keep dictation history on this Mac", "Saves each transcript and its cleaned text privately, for training a better local cleanup model. Never uploaded or shared. Excludes audio and cancelled dictations.",
                           isOn: $preferences.saveDictationHistory)
                 Divider()
                 row("Saved history", historyMessage.isEmpty ? "Excluded from Time Machine. Keeps up to \(DictationHistory.maximumStorageBytes / (1024 * 1024)) MB, removing the oldest entries first." : historyMessage) {
@@ -532,7 +562,7 @@ private final class SettingsSectionHeights {
                         .help("~/Library/Application Support/WhisprLite/Recordings")
                     Button("Delete all…", role: .destructive) { confirmingRecordingsDelete = true }
                 }
-                if !recordingsMessage.isEmpty { Text(recordingsMessage).font(.caption).fixedSize(horizontal: false, vertical: true) }
+                if !recordingsMessage.isEmpty { Text(recordingsMessage).settingsCaption().padding(.bottom, 8) }
                 if status.debugRecordings.failed {
                     warning("Recording storage is unavailable. Check free space and folder permissions, then save settings to retry.")
                 }
@@ -552,7 +582,7 @@ private final class SettingsSectionHeights {
 
     private var recordingStorageCaption: String {
         let usage = status.debugRecordings.bytes.map { "\(ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)) used" } ?? "Storage usage unavailable"
-        return "\(usage) · 500 MB limit (about 4 hours). Oldest recordings are deleted automatically. Turning saving off keeps existing files."
+        return "\(usage) · 500 MB limit (about 4 hours), then the oldest are deleted. Turning saving off keeps existing files."
     }
 
     /// The installed cleanup service's llama.cpp build: check for a newer one, compare, switch.
@@ -616,49 +646,47 @@ private final class SettingsSectionHeights {
         VStack(alignment: .leading, spacing: 6) {
             sectionTitle(title)
             VStack(alignment: .leading, spacing: 0, content: content)
-                .padding(.horizontal, 14)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
+                .padding(.horizontal, 14).settingsCard()
         }
     }
     private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 2)
+        Text(title).font(.headline).padding(.leading, 2).accessibilityAddTraits(.isHeader)
     }
     /// Label and optional caption on the left, controls on the right.
     private func row<Controls: View>(_ title: String, _ caption: String? = nil, @ViewBuilder controls: () -> Controls) -> some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if let caption, !caption.isEmpty {
-                    Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
+                if let caption, !caption.isEmpty { Text(caption).settingsCaption() }
             }.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8, content: controls)
-        }.padding(.vertical, 8)
+        }.padding(.vertical, 7)
     }
-    private func permissionButton(_ title: String, granted: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if granted { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                Text(title)
-            }
+    /// A plain label once granted; a button only while there is something to grant.
+    @ViewBuilder private func permission(_ title: String, granted: Bool, request: @escaping () -> Void) -> some View {
+        if granted {
+            Label { Text(title) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                .labelStyle(.titleAndIcon).padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Color.green.opacity(0.12), in: Capsule())
+                .fixedSize().help("Granted")
+                .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue("Granted")
+        } else {
+            Button("Allow \(title)…", action: request).fixedSize().help("Not granted yet")
         }
-        .fixedSize()
-        .help(granted ? "Granted" : "Not granted yet")
-        .accessibilityValue(granted ? "Granted" : "Not granted")
     }
     private func toggleRow(_ title: String, _ caption: String? = nil, isOn: Binding<Bool>) -> some View {
         row(title, caption) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small) }
     }
     private func warning(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+        Label(text, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
     }
-    private func editorSection<Accessory: View>(_ title: String, _ caption: String, text: Binding<String>, height: Binding<Double>,
+    private func editorSection<Accessory: View>(_ title: String, _ caption: String, placeholder: String, text: Binding<String>, height: Binding<Double>,
                                                 @ViewBuilder accessory: () -> Accessory) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) { sectionTitle(title); Spacer(); accessory() }
-            Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.leading, 2)
-            ResizableEditor(title: title, text: text, height: height)
+            Text(caption).settingsCaption().padding(.leading, 2)
+            ResizableEditor(title: title, placeholder: placeholder, text: text, height: height)
         }
     }
     private func chooseCache() {
@@ -676,6 +704,7 @@ private final class SettingsSectionHeights {
             if instructionsEdited { instructionsUnreadable = false; instructionsEdited = false }
             if dictionaryEdited { dictionaryUnreadable = false; dictionaryEdited = false }
             error = instructionsUnreadable || dictionaryUnreadable ? Self.unreadableMessage : ""
+            savedPreferences = store.preferences; justSaved = true
             saved()
         } catch let failure as SettingsValidationError {
             self.error = failure.message
@@ -695,8 +724,7 @@ struct CleanupDifferencesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("\(report.differences.count) of \(report.fixtures ?? 0) dictations cleaned differently").font(.headline)
-            Text("Synthetic test dictations, cleaned with your saved prompt and dictionary.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text("Synthetic test dictations, cleaned with your saved prompt and dictionary.").settingsCaption()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(report.differences) { difference in
@@ -705,8 +733,7 @@ struct CleanupDifferencesSheet: View {
                             output(report.current.tag, difference.current)
                             output(report.candidate?.tag ?? "Candidate", difference.candidate)
                         }
-                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading).settingsCard()
                     }
                 }.textSelection(.enabled)
             }.frame(height: 340)
@@ -733,6 +760,7 @@ private struct ResizableEditor: View {
         min(max(value, heights.lowerBound), heights.upperBound)
     }
     let title: String
+    let placeholder: String
     @Binding var text: String
     @Binding var height: Double
     @State private var dragStart: Double?
@@ -742,7 +770,11 @@ private struct ResizableEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             TextEditor(text: $text).font(.body).scrollContentBackground(.hidden)
-                .padding(.horizontal, 6).padding(.top, 6)
+                .overlay(alignment: .topLeading) {
+                    // Lined up with the text view's own 5-point inset.
+                    if text.isEmpty { Text(placeholder).foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+                .padding(.horizontal, 6).padding(.top, 8)
                 .frame(height: Self.clampedHeight(height))
                 .accessibilityLabel(title)
             Capsule().fill(Color.secondary.opacity(0.4)).frame(width: 36, height: 4)
@@ -764,8 +796,7 @@ private struct ResizableEditor: View {
                 .help("Drag to resize")
                 .accessibilityHidden(true)
         }
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.25)))
+        .settingsCard()
         .onDisappear { popCursor() }
     }
     private func popCursor() { if cursorPushed { NSCursor.pop(); cursorPushed = false } }

@@ -109,14 +109,13 @@ struct AppUpdateSettings: View {
                     Link("GitHub Releases", destination: URL(string: "https://github.com/Bigsy/whispr-lite/releases")!)
                 }.fixedSize()
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 7)
             Divider()
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automatically check for updates")
                     Text(updater.unavailableReason ?? "Checks daily. You choose when to install. Changes apply immediately.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .settingsCaption()
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 // A closure, not a method reference: Swift 6.2.0 (Xcode 26.0.1) crashes compiling the reference.
                 Toggle("Automatically check for updates", isOn: Binding(
@@ -124,7 +123,7 @@ struct AppUpdateSettings: View {
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(!updater.isConfigured)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 7)
         }
     }
 }
