@@ -4,17 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Whispr Lite</title>
         <item>
-            <title>0.1.5</title>
-            <pubDate>Tue, 22 Dec 2026 18:31:02 +0000</pubDate>
-            <link>https://github.com/Bigsy/whispr-lite/releases/tag/v0.1.5</link>
-            <sparkle:version>11</sparkle:version>
-            <sparkle:shortVersionString>0.1.5</sparkle:shortVersionString>
+            <title>0.1.6</title>
+            <pubDate>Wed, 23 Dec 2026 20:01:50 +0000</pubDate>
+            <link>https://github.com/Bigsy/whispr-lite/releases/tag/v0.1.6</link>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>0.1.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/Bigsy/whispr-lite/releases/download/v0.1.5/WhisprLite-0.1.5-arm64.dmg" length="24694756" type="application/octet-stream" sparkle:edSignature="CxwJbsf/1KzGR2nkDNIc2g2F1vQxS7k1nMhc/EFhsgQhK535uR7I/UlEmGoEiNPr5QS4hOfeatobtetdoa8hCQ=="></enclosure>
+            <enclosure url="https://github.com/Bigsy/whispr-lite/releases/download/v0.1.6/WhisprLite-0.1.6-arm64.dmg" length="24733971" type="application/octet-stream" sparkle:edSignature="k6AKeFrbDavFoUFJAIbP8ku4TyhK6Br0lV7F7Qhp16U6/1MpPH0df28gl7clHccHqZArFYoaLmyKdG//ryB8Dg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: xOf4PZ6r1t2p4uIvhmB7N/J06JZMOzRenbNHMZI2CYSk5qC5tAGCWlaRUMZxzUDtzntLbuQ6z36cJAmKnsyBAw==
+edSignature: MXyuQh5UafN/HoFbOicVIFiddh+mBY6kNCffi9GGLV/VzjCYxcHUs7KP7cTULSNKTwTSGTu8DFA8kx1u7o22AQ==
 length: 1215
 -->
