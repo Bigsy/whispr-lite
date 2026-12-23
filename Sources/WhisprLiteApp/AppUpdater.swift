@@ -118,8 +118,9 @@ struct AppUpdateSettings: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity, alignment: .leading)
+                // A closure, not a method reference: Swift 6.2.0 (Xcode 26.0.1) crashes compiling the reference.
                 Toggle("Automatically check for updates", isOn: Binding(
-                    get: { updater.automaticallyChecksForUpdates }, set: updater.setAutomaticChecks))
+                    get: { updater.automaticallyChecksForUpdates }, set: { updater.setAutomaticChecks($0) }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(!updater.isConfigured)
             }
