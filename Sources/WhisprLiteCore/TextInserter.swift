@@ -123,12 +123,23 @@ private final class PromisedText: NSObject, NSPasteboardItemDataProvider, @unche
     private struct Target {
         let id: UUID
         let session: UUID
+        let pid: pid_t?
+        var context: InsertionContext?
     }
     private var target: Target?
+    private(set) var contextTask: Task<Void, Never>?
+    private var formatter: InsertionFormatter?
+    var frontmost: () -> (pid: pid_t, kind: InsertionTargetKind)? = {
+        NSWorkspace.shared.frontmostApplication.map {
+            ($0.processIdentifier, .classify(bundleIdentifier: $0.bundleIdentifier))
+        }
+    }
+    var readContext: @Sendable (pid_t) async -> InsertionContext? = InsertionContextReader.read
+    var preparePaste: @MainActor () throws -> () -> Void = TextInserter.systemPaste
     public let clipboard: ClipboardTransaction
     public var diagnostics: DiagnosticLogger? { didSet { updateRestoreObserver() } }
     public var timings: LatencyRecorder? { didSet { updateRestoreObserver() } }
-    private let modifierGate = ModifierReleaseGate()
+    var modifierGate = ModifierReleaseGate()
     public init() { clipboard = ClipboardTransaction(SystemClipboard()) }
     init(clipboard: ClipboardTransaction) { self.clipboard = clipboard }
     private func updateRestoreObserver() {
@@ -142,21 +153,51 @@ private final class PromisedText: NSObject, NSPasteboardItemDataProvider, @unche
             if code == .restored, let session { self.timings?.mark(.clipboardRestored, session: session) }
         }
     }
-    /// Keeps a session token for cancellation and diagnostics, not a fixed paste destination.
+    public func configure(smartInsertion: Bool, dictionary: String) {
+        formatter = smartInsertion ? InsertionFormatter(dictionary: dictionary) : nil
+    }
+
+    /// Freeze the snapshot at release, even if an AX request is still in flight.
+    public func finishSnapshot(target id: UUID) {
+        guard target?.id == id else { return }
+        contextTask?.cancel()
+        contextTask = nil
+    }
+    public func discard(target id: UUID) {
+        guard target?.id == id else { return }
+        finishSnapshot(target: id)
+        target = nil
+    }
+
     public func snapshot(session: UUID) -> UUID {
-        let app = NSWorkspace.shared.frontmostApplication
+        if let target { discard(target: target.id) }
+        let app = frontmost()
         let id = UUID()
-        let kind = InsertionTargetKind.classify(bundleIdentifier: app?.bundleIdentifier)
-        target = Target(id: id, session: session)
-        diagnostics?.record(.init(.targetSnapshot, session: session, target: kind))
+        target = Target(id: id, session: session, pid: app?.pid)
+        diagnostics?.record(.init(.targetSnapshot, session: session, target: app?.kind ?? .other))
+        if formatter != nil, let app, app.kind == .other || app.kind == .native {
+            contextTask = Task.detached(priority: .utility) { [weak self, readContext] in
+                guard !Task.isCancelled, let context = await readContext(app.pid) else { return }
+                await self?.accept(context, target: id)
+            }
+        }
         return id
     }
+    private func accept(_ context: InsertionContext, target id: UUID) {
+        if !Task.isCancelled, target?.id == id { target?.context = context }
+    }
+    public func insertCleaned(_ text: String, target id: UUID) async throws {
+        try await paste(text, target: id, formatter: formatter)
+    }
     public func insert(_ text: String, target id: UUID) async throws {
+        try await paste(text, target: id, formatter: nil)
+    }
+    private func paste(_ text: String, target id: UUID, formatter: InsertionFormatter?) async throws {
         guard let target, target.id == id else {
             diagnostics?.record(.init(.insertionCheck, code: .noTarget))
             throw AppError.targetChanged
         }
-        self.target = nil
+        defer { discard(target: id) }
         var modifierDecision: ((CGEventFlags, Duration) -> Void)?
         if let diagnostics, diagnostics.isEnabled {
             let session = target.session
@@ -175,20 +216,33 @@ private final class PromisedText: NSObject, NSPasteboardItemDataProvider, @unche
             throw AppError.modifiersHeld
         }
         try Task.checkCancellation()
-        guard AXIsProcessTrusted() else {
+        let paste: () -> Void
+        do { paste = try preparePaste() }
+        catch AppError.targetChanged {
             diagnostics?.record(.init(.insertionCheck, session: target.session, code: .accessibilityDenied))
             throw AppError.targetChanged
         }
-        diagnostics?.record(.init(.insertionCheck, session: target.session, code: .ready))
-        guard let code = Self.pasteKeyCode(), let (down, up) = Self.pasteEvents(keyCode: code) else { throw AppError.unsupported }
-        try clipboard.write(text, session: target.session)
-        // Like a physical Cmd-V, paste into whatever has focus when these events arrive.
-        // The receiving app decides whether that destination accepts pasted text.
-        for event in [down, up] {
-            // Session injection leaves the hardware state used by the gate alone.
-            event.post(tap: .cgSessionEventTap)
+        // As with a physical Command-V, paste follows focus. Only the optional
+        // formatting depends on the original app still being in front.
+        let result: String
+        if let formatter, let context = target.context, let pid = target.pid, frontmost()?.pid == pid {
+            result = formatter.format(text, context: context)
+        } else {
+            result = text
         }
+        try clipboard.write(result, session: target.session)
+        paste()
+        diagnostics?.record(.init(.insertionCheck, session: target.session, code: .ready))
         diagnostics?.record(.init(.insertionMethod, session: target.session, code: .commandPaste))
+    }
+    private static func systemPaste() throws -> () -> Void {
+        guard AXIsProcessTrusted() else { throw AppError.targetChanged }
+        guard let code = pasteKeyCode(), let (down, up) = pasteEvents(keyCode: code) else { throw AppError.unsupported }
+        return {
+            // Session injection leaves the hardware state used by the gate alone.
+            down.post(tap: .cgSessionEventTap)
+            up.post(tap: .cgSessionEventTap)
+        }
     }
     static func pasteEvents(keyCode: CGKeyCode) -> (CGEvent, CGEvent)? {
         guard let source = CGEventSource(stateID: .privateState),

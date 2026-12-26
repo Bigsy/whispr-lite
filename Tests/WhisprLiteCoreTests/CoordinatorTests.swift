@@ -157,6 +157,7 @@ import AVFoundation
         // The whole recording was the refused chunk, so the final cleanup sends nothing.
         #expect(await cleanup.calls == 1 && insertion.texts.isEmpty)
         #expect(coordinator.recoveryText == "Synthetic question about threads?")
+        #expect(coordinator.rawRecoveryText == coordinator.recoveryText)
         #expect(coordinator.message == AppError.cleanup.localizedDescription)
         await logger.flush()
         let records = try decodeJSONLines(directory.appendingPathComponent("debug.jsonl"), as: DiagnosticRecord.self)

@@ -91,6 +91,8 @@ import WhisprLiteCore
         do {
             prompt = preferences.cleanupEnabled ? try store.prompt() : ""
             let dictionary = preferences.cleanupEnabled ? try store.dictionary() : ""
+            insertion.configure(smartInsertion: preferences.smartInsertion && preferences.cleanupEnabled,
+                                dictionary: dictionary)
             if preferences.backend == .demo || !preferences.cleanupEnabled {
                 cleanup = DemoCleanup(); httpCleanup = nil
             } else {
@@ -526,8 +528,9 @@ import WhisprLiteCore
     // MARK: Results and history
 
     var canCopyResult: Bool { coordinator?.recoveryText != nil }
-    func copyResult() {
-        guard let text = coordinator?.recoveryText else { return }
+    var canCopyRawResult: Bool { coordinator?.rawRecoveryText != nil }
+    func copyResult(raw: Bool = false) {
+        guard let text = raw ? coordinator?.rawRecoveryText : coordinator?.recoveryText else { return }
         insertion.clipboard.settle()
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
     }

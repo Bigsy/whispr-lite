@@ -69,7 +69,15 @@ public extension CaptureDriver {
 }
 @MainActor public protocol InsertionDriver: AnyObject {
     func snapshot(session: UUID) -> UUID
+    func finishSnapshot(target: UUID)
+    func insertCleaned(_ text: String, target: UUID) async throws
     func insert(_ text: String, target: UUID) async throws
+    func discard(target: UUID)
+}
+public extension InsertionDriver {
+    func finishSnapshot(target: UUID) {}
+    func insertCleaned(_ text: String, target: UUID) async throws { try await insert(text, target: target) }
+    func discard(target: UUID) {}
 }
 @MainActor public protocol MediaDriver: AnyObject {
     func begin(_ session: UUID)
@@ -80,6 +88,7 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
     public private(set) var state: DictationState = .idle { didSet { onChange?() } }
     public private(set) var isCancelling = false
     public private(set) var recoveryText: String?
+    public private(set) var rawRecoveryText: String?
     public private(set) var audioUncertain = false
     /// The active policy or most recent result uses raw ASR; cleared after successful cleanup.
     public var rawTranscriptionActive = false
@@ -109,7 +118,7 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
     private let media: any MediaDriver
     private let pipeline: BatchPipeline
     private var session: UUID?
-    /// The insertion token created when this recording started; paste follows current focus.
+    /// The insertion token and its context belong to this recording alone.
     private var currentTarget: UUID?
     private var generation: UInt64 = 0
     private var task: Task<Void, Never>?
@@ -140,7 +149,8 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
         }
         let id = UUID(); generation &+= 1
         let owner = generation
-        session = id; finalized = false; isCancelling = false; recoveryText = nil; audioUncertain = false
+        session = id; finalized = false; isCancelling = false; audioUncertain = false
+        recoveryText = nil; rawRecoveryText = nil
         timings.mark(.press, session: id)
         let earlyChunks: EarlyChunks?
         do { earlyChunks = try capture.begin() }
@@ -148,7 +158,7 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
             diagnostics?.record(.init(.capture, session: id, capture: capture.captureReport))
             fail(AppError.capture); return
         }
-        // After capture starts: the snapshot is synchronous AX IPC into the target app and can be slow.
+        // Start audio first. Optional insertion context is read in parallel with recording.
         let target = insertion.snapshot(session: id)
         message = rawTranscriptionActive ? "Recording · Raw transcription" : "Recording"; state = .recording
         media.begin(id)
@@ -337,6 +347,7 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
     private func finish(_ id: UUID, target: UUID, copyOnly: Bool, boundary: Double?) {
         guard session == id, !finalized else { return }
         holdWarmup?.cancel() // No new pass after release; final ASR awaits any pass in flight.
+        insertion.finishSnapshot(target: target)
         finalized = true; draining = true; ceiling?.cancel(); ceiling = nil
         message = "Processing"; state = .processing
         let owner = generation
@@ -364,19 +375,26 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
                     }
                 }
                 self.timings.mark(.resultReady, session: id)
-                guard let text = dictation?.cleaned else { self.complete(); return }
-                self.recoveryText = String(text.prefix(DictationHistory.maximumTextCharacters))
+                guard let dictation else { self.complete(); return }
+                self.recoveryText = String(dictation.cleaned.prefix(DictationHistory.maximumTextCharacters))
+                self.rawRecoveryText = String(dictation.raw.prefix(DictationHistory.maximumTextCharacters))
                 if copyOnly { self.endSession(.copyOnly); return }
                 self.insertionSession = id
                 self.message = "Inserting"; self.state = .inserting
-                try await self.insertion.insert(text, target: target)
+                if dictation.cleanup == .cleaned {
+                    try await self.insertion.insertCleaned(dictation.cleaned, target: target)
+                } else {
+                    try await self.insertion.insert(dictation.cleaned, target: target)
+                }
                 guard self.generation == owner, !Task.isCancelled else { return }
                 self.timings.mark(.insertionDispatched, session: id)
                 self.complete()
             } catch is CancellationError { if self.generation == owner { self.complete() } }
             catch let error as PipelineFailure {
                 guard self.generation == owner else { return }
-                self.recoveryText = error.rawText.map { String($0.prefix(DictationHistory.maximumTextCharacters)) }; self.fail(error)
+                self.recoveryText = error.rawText.map { String($0.prefix(DictationHistory.maximumTextCharacters)) }
+                self.rawRecoveryText = self.recoveryText
+                self.fail(error)
             } catch { if self.generation == owner { self.fail(error) } }
         }
     }
@@ -384,6 +402,7 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
         // Escape arrives from every app; with nothing to cancel or dismiss, leave state and UI alone.
         guard session != nil || state != .idle || draining || audioUncertain else { activationHeld = false; insertionSession = nil; return }
         if let session { diagnostics?.record(.init(.cancelled, session: session)) }
+        if let currentTarget { insertion.discard(target: currentTarget) }
         generation &+= 1; activationHeld = false; insertionSession = nil
         audioUncertain = false
         holdWarmup?.cancel()
@@ -453,6 +472,7 @@ public enum DictationState: String, Codable, Sendable { case idle, recording, pr
         }
         earlyDelivery = nil
         releaseWarmup = nil
+        if let currentTarget { insertion.discard(target: currentTarget) }
         session = nil; currentTarget = nil; draining = false; isCancelling = false
         switch result {
         case .completed:

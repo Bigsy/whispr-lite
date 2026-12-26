@@ -30,6 +30,7 @@ public struct Preferences: Codable, Sendable, Equatable {
     public var lowLatencyCapture = true
     public var pauseMedia = true
     public var showAudioActivity = true
+    public var smartInsertion = false
     public var debugLogging = false
     /// Explicit consent to retain local microphone audio for debugging, with a rolling cap.
     public var saveDebugRecordings = false
@@ -63,6 +64,7 @@ public struct Preferences: Codable, Sendable, Equatable {
         try fill(&lowLatencyCapture, .lowLatencyCapture)
         try fill(&pauseMedia, .pauseMedia)
         try fill(&showAudioActivity, .showAudioActivity)
+        try fill(&smartInsertion, .smartInsertion)
         try fill(&debugLogging, .debugLogging)
         try fill(&saveDebugRecordings, .saveDebugRecordings)
         try fill(&saveDictationHistory, .saveDictationHistory)

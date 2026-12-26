@@ -17,6 +17,7 @@ import WhisprLiteCore
     private var statusMenuItem: NSMenuItem?
     private var statusMirror: AnyCancellable?
     private var copyMenuItem: NSMenuItem?
+    private var copyRawMenuItem: NSMenuItem?
     private var permissionMenuItems: [(item: NSMenuItem, granted: KeyPath<PermissionStatus, Bool>)] = []
     private let settingsTabs = SettingsTabs()
     var settingsWindow: NSWindow?
@@ -91,6 +92,7 @@ import WhisprLiteCore
         add("Check readiness", #selector(retry))
         menu.addItem(.separator())
         copyMenuItem = add("Copy last result", #selector(copyResult))
+        copyRawMenuItem = add("Copy raw result", #selector(copyRawResult))
         menu.addItem(.separator())
         add("Settings…", #selector(showSettings), key: ",")
         add("Check for Updates…", #selector(checkForUpdates))
@@ -110,6 +112,7 @@ import WhisprLiteCore
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem === copyMenuItem { return controller.canCopyResult }
+        if menuItem === copyRawMenuItem { return controller.canCopyRawResult }
         if menuItem.action == #selector(checkForUpdates) {
             return appUpdater.isConfigured && appUpdater.canCheckForUpdates && !appUpdater.isBusy
         }
@@ -160,6 +163,7 @@ import WhisprLiteCore
         reveal(directory)
     }
     @objc private func copyResult() { controller.copyResult() }
+    @objc private func copyRawResult() { controller.copyResult(raw: true) }
     @objc func requestMicrophone() {
         Task {
             let allowed = await AVCaptureDevice.requestAccess(for: .audio)

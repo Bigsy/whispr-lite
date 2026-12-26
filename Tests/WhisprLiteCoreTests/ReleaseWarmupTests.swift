@@ -85,6 +85,7 @@ private actor ReleaseCleanup: ReleaseWarmableCleanup {
         #expect(await cleanup.warmSettled == 1)
         #expect(await cleanup.inputs == ["Raw synthetic words."])
         #expect(insertion.texts == ["Cleaned synthetic words."] && coordinator.recoveryText == insertion.texts.first)
+        #expect(coordinator.rawRecoveryText == "Raw synthetic words.")
         #expect(coordinator.timings.events.filter { $0.stage == .cleanupWarmupStart }.count == 1)
         #expect(coordinator.timings.events.filter { $0.stage == .cleanupWarmupEnd }.count == 1)
     }

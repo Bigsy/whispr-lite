@@ -422,7 +422,7 @@ private final class SettingsSectionHeights {
                     }.labelsHidden().frame(maxWidth: 260, alignment: .trailing)
                 }
             }
-            section("While recording") {
+            section("While dictating") {
                 toggleRow("Keep the microphone ready", "Turn on if the start of your first word gets cut. The microphone stays on between dictations: this uses more power, keeps its indicator on and stops your Mac sleeping by itself.",
                           isOn: $preferences.warmCapture)
                 Divider()
@@ -430,6 +430,11 @@ private final class SettingsSectionHeights {
                 Divider()
                 toggleRow("Pause media while recording", preferences.pauseMedia && status.snapshot.readiness == .ready ? status.mediaStatus
                           : "Playback resumes only if this recording paused it.", isOn: $preferences.pauseMedia)
+                Divider()
+                toggleRow("Smart insertion", preferences.cleanupEnabled
+                          ? "Reads nearby text to adjust spacing, capitals and punctuation. Nearby text stays in memory only."
+                          : "Turn on Clean up dictation in Cleanup to use smart insertion.", isOn: $preferences.smartInsertion)
+                    .disabled(!preferences.cleanupEnabled)
             }
             section("Permissions") {
                 row("Record and insert text", permissions.microphone && permissions.accessibility

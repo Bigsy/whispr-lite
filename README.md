@@ -38,7 +38,13 @@ Click any screenshot to view it at full size.
   model (AGPL-3.0) that uses about 2 GB less memory and is trained not to answer dictated
   questions. It uses your dictionary but not your added context, and is English-first.
 - Optionally pause media while recording and resume it afterwards.
-- Press Escape to cancel, or use **Copy last result** to recover text.
+- Turn on **Smart insertion** in **Settings → General** to adjust spacing, sentence
+  case and punctuation around the cursor or a selection. It works on cleaned text
+  in supported fields. Raw transcription stays verbatim.
+- Paste follows the current focus. If the active app has changed or can't be
+  identified, Whispr Lite skips smart formatting and pastes normally. Press Escape to cancel.
+- Use **Copy last result** for the standalone result or **Copy raw result** for the
+  original transcript before cleanup. Both work with history off until the next recording.
 - Turn off **Clean up dictation** for raw transcription, or opt into raw transcription
   during cleanup outages. Cleanup resumes on the next successful dictation.
 - Possible missing audio is flagged separately from the dictated text; the captured
@@ -71,6 +77,12 @@ manual checks are also available from the menu bar. These requests do not includ
 is then subject to that app's own privacy and sync settings.
 
 Settings, prompts and dictionaries stay under `~/Library/Application Support/WhisprLite/`.
+
+**Smart insertion is off by default.** When enabled, it uses Accessibility to read a
+short span on either side of the cursor or selection while you speak. It skips secure
+fields and never saves, logs or sends that context to a model. If context is unavailable
+at release, the app pastes the standalone result. Capitalisation adjustments are
+conservative and focus on common English words.
 
 - **Audio is not saved by default.** The optional **Save recordings for debugging** setting
   saves local WAV files, capped at 500 MB. It is off by default.

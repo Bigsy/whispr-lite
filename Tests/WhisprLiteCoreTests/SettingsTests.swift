@@ -46,6 +46,7 @@ import Foundation
         changed.lowLatencyCapture = false
         changed.pauseMedia = false
         changed.showAudioActivity = false
+        changed.smartInsertion = true
         changed.debugLogging = true
         changed.saveDebugRecordings = true
         changed.saveDictationHistory = false
